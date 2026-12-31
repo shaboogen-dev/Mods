@@ -4,7 +4,7 @@
     "id": "single-parameter-randomizer",
     "name": "Parameter: Randomise Hovered Parameter",
     "area": "Parameter",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "author": "shaboogen",
     "description": "Adds functionality to set a random value for a parameter being hovered over by the mouse pointer",
     "documentation": "readme"

@@ -1,0 +1,658 @@
+// Unison: several detuned copies of one finished signal, spread in stereo.
+//
+// Each copy is read from a short delay line at a slowly moving delay, which plays it slightly sharp or flat. When a copy has
+// drifted one whole repeat of the input, it jumps by exactly one repeat, to a spot where the waveform is at the same place,
+// and cross-fades there. The note's pitch says how long a repeat is. The phase of that pitch is kept beside the audio: while
+// the pitch moves, every copy holds its place in the cycle by playing what it reads faster or slower. So it has the pitch of
+// a detuned oscillator at every moment, not the one the input had a little earlier, and the copies don't bunch up when the
+// pitch falls.
+//
+// The undelayed input is the centre copy. It is part of every odd number of voices. With an even number the copies are pairs
+// around the pitch and the centre is silent, except at a note's start, where it stands in for copies that have nothing to
+// play yet: they can't start before the input has run for as long as their delay.
+//
+// That is mode 0, Unison. In mode 1, Chorus, the delays sweep up and down instead, without jumps and without the note's pitch:
+// each copy is steadily flat while its delay grows and steadily sharp while it shrinks, with rounded turns. The two flat and
+// sharp copies of a pair run in opposite directions. Everything else is shared.
+//
+// The detune style says where the copies sit between the pitch and the outermost copy, in both modes. Style 1, Planetary, has its
+// own offsets and a bent detune knob: tight until the top of its travel. In style 3, Oracle, every copy wanders slowly around its
+// own place, on a smooth random curve. The curves come from the key and the song position at the note's start, so a project
+// plays the same way each time.
+//
+// A Grid signal is four stereo frames per sample (left, right, left, right ...), so everything here counts frames at 4x.
+
+const i32 RATE_SCALE = (EC.basesamplerateratio < 2) ? 1 : ((EC.basesamplerateratio < 4) ? 2 : 4);
+const i32 FRAMES = 32768 * RATE_SCALE;         // delay line, a power of two: 0.17 s at any rate
+const i32 STEPS = FRAMES / 4;                  // the same in samples, for the phase history
+const f32 LONGEST = FRAMES.f32 - 64.0;         // a delay never goes past this
+const f32 LONGEST_REPEAT = FRAMES.f32 * 0.765; // 0.13 s: leaves room for the cross-fade on top
+const f32 PHASE_ONE = 4194304.0;               // one cycle of the note in the phase history (22 bits; wraps after 1024)
+const i32 COPIES = 17;                         // 0 is the centre, then pairs: flat, sharp
+
+component unison
+{
+   audio_inport f32<8> in;
+   audio_inport f32<8> pitch;                  // the note's
+   value_inport i32 voices;
+   audio_inport f32 detune;                    // semitones, the distance of the outermost copy
+   audio_inport f32 width;
+   value_inport i32 cycles;                    // the input repeats after this many cycles of the note (Unison only)
+   value_inport i32 mode;                      // 0 Unison, 1 Chorus
+   value_inport i32 style;                     // 0 Original, 1 Planetary, 2 Affliction, 3 Oracle
+   audio_inport f64 beats;                     // the song position and whether it runs, for Oracle
+   value_inport bool playing;
+   audio_outport f32<8> out;
+
+   f32<2>[FRAMES + 4] line = [0 ...];          // the first 4 frames are repeated at the end, so a read never wraps
+   u32[STEPS] phases = [0 ...];
+   i32 pos = 0;                                // next frame to write
+   i32 known = 0;                              // frames written since the voice started (stops counting when full)
+   f64 phase = 0.0;
+
+   f64[17] delay = [0.0 ...];                  // frames
+   f64[17] oldDelay = [0.0 ...];               // the place a copy is fading away from
+   f32[17] fade = [0.0 ...];                   // how much of the old place is left
+   f32[17] fadeStep = [0.0 ...];
+   f32[17] turns = [0.0 ...];                  // how many cycles further back the old place is
+   f32[17] want = [0.0 ...];                   // while the pitch moves: the place to hold, in cycles ago
+   f32[17] place = [0.0 ...];                  // detune position, -1 to 1 (Planetary: the offset in frequency)
+   f32[17] drift = [0.0 ...];                  // frames of delay per frame: above 0 plays flat
+   f32<2>[17] gain = [0 ...];
+   f32<2>[17] goal = [0 ...];
+   bool[17] wanted = [false ...];              // part of the current number of voices
+   bool[17] arrived = [false ...];             // has something to play
+   i32 used = 0;                               // copies 1 to used may sound
+   i32 settle = 0;                             // samples until the gains are at rest
+   i32 turn = 0;
+   i32 lastVoices = 0;
+   f32 lastKey = -1000.0;
+   f32 lastDetune = -1.0;
+   f32 lastWidth = -1.0;
+   i32 lastCycles = 0;
+   f32 cycle = 400.0;                          // frames of one cycle of the note
+   f32 reps = 1.0;                             // cycles until the input repeats
+   f32 repeat = 400.0;                         // the same in frames
+   bool moving = false;                        // the pitch changed within the last three repeats
+   f32[17] sweep = [0.0 ...];                  // Chorus: where each copy is in its sweep, 0 to 2: up, then down
+   f64[17] swept = [0.0 ...];                  // and its delay there, in frames
+   f32[17] pace = [0.0 ...];                   // how far it moves in its sweep per sample
+   f32 blend = 0.0;                            // 0 Unison, 1 Chorus, between them while the mode changes
+   i32 held = 0;                               // samples since the pitch last changed
+   i32 lastStyle = -1;
+   f32[17] from = [0.0 ...];                   // the drift each copy had when the style changed
+   f32 morph = 0.0;                            // how much of it is left
+   i32 seed = 1;                               // Oracle: the random generator, never 0
+   i32 starts = 0;                             // notes this voice has played, which tells them apart while the song is stopped
+   i32 noteSeed = 1;
+   f32[17] walkA = [0.0 ...];                  // the four points each copy's curve runs between
+   f32[17] walkB = [0.0 ...];
+   f32[17] walkC = [0.0 ...];
+   f32[17] walkD = [0.0 ...];
+   f32[17] walkAt = [0.0 ...];                 // where it is between them, 0 to 1
+   f32[17] walkStep = [0.0 ...];               // how far it goes in 16 samples
+   f32[17] curve = [0.0 ...];
+   f32 curveMean = 0.0;
+   f32 span = 0.0;                             // Detune as a natural logarithm
+   f32 open = 0.0;                             // Planetary: how far its knob is open
+
+   // Uneven but fixed: where each copy starts within the repeat, chosen so that no number of voices starts thin, and how far
+   // it sits from an even spacing. Not const: the compiler can't index a constant array.
+   f32[17] START = [0.0, 0.751, 0.1, 0.673, 0.714, 0.388, 0.809, 0.145, 0.918, 0.615, 0.689, 0.886, 0.363, 0.772, 0.171, 0.547, 0.507];
+   f32[8] NUDGE_FLAT = [0.17, -0.21, 0.09, 0.24, -0.13, 0.19, -0.23, 0.05];
+   f32[8] NUDGE_SHARP = [-0.11, 0.15, 0.25, -0.18, 0.21, -0.07, 0.12, -0.24];
+
+   // Planetary: the side copies' offsets from the pitch at full detune, from the inside out, and how much of them the knob gives at
+   // 0, 7, 15, 23 ... 127 of 127.
+   f32[4] PLANETARY_FLAT = [0.0, 0.01952356, 0.06288439, 0.11002313];
+   f32[4] PLANETARY_SHARP = [0.0, 0.01991221, 0.06216538, 0.10745242];
+   f32[17] PLANETARY_KNOB = [0.0, 0.00967268, 0.0220363, 0.0339636, 0.0467636, 0.0591273, 0.0714909, 0.0838545, 0.0967273, 0.121527, 0.147127,
+                         0.193455, 0.243418, 0.2933815, 0.343345, 0.3928, 1.0];
+   const f32 ORACLE_PLACE = 0.85;              // Oracle: the outermost copy's own place, of Detune,
+   const f32 ORACLE_WANDER = 0.6;              // and how far the curves move the copies
+   const f32 STYLE_TIME = 0.05;                // seconds to glide to another style
+
+   // Chorus: where in the sweep each copy starts, and how long its sweep and shortest delay are, in seconds. The sharp copy of a
+   // pair starts about half a round after the flat one. All lengths differ, so the copies don't keep turning together.
+   f32[17] SWEEP_START = [0.0, 0.33, 1.36, 1.21, 0.18, 0.74, 1.71, 1.58, 0.60, 0.12, 1.09, 0.93, 1.95, 1.42, 0.45, 1.83, 0.85];
+   f32[17] SWEEP_TIME = [0.0, 0.0150, 0.0156, 0.0144, 0.0138, 0.0161, 0.0167, 0.0133, 0.0141, 0.0153, 0.0147, 0.0164, 0.0159, 0.0136, 0.0143, 0.0158, 0.0151];
+   f32[17] SHORTEST = [0.0, 0.0012, 0.0021, 0.0027, 0.0016, 0.0009, 0.0024, 0.0030, 0.0018, 0.0014, 0.0026, 0.0011, 0.0022, 0.0029, 0.0008, 0.0019, 0.0025];
+   const f32 TURN = 0.12;                      // the part of a sweep each turn takes
+   const f32 SWITCH_TIME = 0.03;               // seconds to cross-fade between the modes
+
+   const f32 START_TIME = 0.004;               // seconds for levels to glide: while a note starts,
+   const f32 CHANGE_TIME = 0.008;              // and for changes after that
+
+   start
+   {
+      // Nothing written before this is ever read: known counts from here.
+      pos = 0;
+      known = 0;
+      phase = 0.0;
+      turn = 0;
+      lastVoices = 0;
+      lastKey = -1000.0;
+      lastDetune = -1.0;
+      lastWidth = -1.0;
+      used = 0;
+      lastStyle = -1;
+      morph = 0.0;
+      for (i32 c = 0; c < COPIES; c++)
+      {
+         delay[c] = 0.0;
+         oldDelay[c] = 0.0;
+         fade[c] = 0.0;
+         sweep[c] = SWEEP_START[c];
+         swept[c] = sweptDelay(c).f64;
+         gain[c] = 0;
+         goal[c] = 0;
+         wanted[c] = false;
+         arrived[c] = false;
+      }
+   }
+
+   // Four frames of the input, d frames ago, the delay changing by slope per frame.
+   f32<8> read(f64 d, f32 slope)
+   {
+      const i32 whole = d.i32;
+      const f32 part = (d - whole.f64).f32;
+      const i32 k = (pos - 1 - whole) & (FRAMES - 1);
+      const f32<2> a0 = line[k];
+      const f32<2> a1 = line[k + 1];
+      const f32<2> a2 = line[k + 2];
+      const f32<2> a3 = line[k + 3];
+      const f32<2> a4 = line[k + 4];
+      const f32<8> older = <a0[0], a0[1], a1[0], a1[1], a2[0], a2[1], a3[0], a3[1]>;
+      const f32<8> newer = <a1[0], a1[1], a2[0], a2[1], a3[0], a3[1], a4[0], a4[1]>;
+      const f32<8> ramp = <0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0>;
+      return newer + (older - newer) * (part + slope * ramp);
+   }
+
+   // The same with a delay that changes quickly: each frame read at its own place.
+   f32<8> readFast(f64 d, f32 slope)
+   {
+      f32<8> y = 0;
+      for (i32 i = 0; i < 4; i++)
+      {
+         const f64 di = fmax(fmin(d + (slope * i.f32).f64, LONGEST.f64), 0.0);
+         const i32 whole = di.i32;
+         const f32 part = (di - whole.f64).f32;
+         const i32 k = (pos + i - 1 - whole) & (FRAMES - 1);
+         const f32<2> newer = line[k + 1];
+         const f32<2> v = newer + (line[k] - newer) * part;
+         y[2 * i] = v[0];
+         y[2 * i + 1] = v[1];
+      }
+      return y;
+   }
+
+   // How many cycles of the note lie between now and d frames ago.
+   f32 cyclesAgo(f64 d)
+   {
+      const f64 q = d * 0.25;
+      const i32 whole = q.i32;
+      const f32 part = (q - whole.f64).f32;
+      const i32 now = pos >> 2;
+      const u32 a = phases[(now - whole) & (STEPS - 1)];
+      const u32 b = phases[(now - whole - 1) & (STEPS - 1)];
+      return ((phases[now] - a).f32 + (a - b).f32 * part) * (1.0 / PHASE_ONE);
+   }
+
+   // The delay that lies the given number of cycles ago, looked for from a first guess.
+   f64 delayAt(f32 ago, f64 guess)
+   {
+      f64 d = guess;
+      const f64 most = fmin(LONGEST, (known - 12).f32).f64;
+      for (i32 i = 0; i < 4; i++)
+      {
+         d = fmax(fmin(d, most), 0.0);
+         d = d - ((cyclesAgo(d) - ago) * cycle).f64;
+      }
+      return fmax(fmin(d, most), 0.0);
+   }
+
+   // The change of delay per frame that keeps a copy the given number of cycles behind while the pitch moves: the pitch it
+   // should have now against the pitch of what it reads, and a pull back to its place.
+   f32 follow(f64 d, f32 ago, f32 slope)
+   {
+      const f64 q = d * 0.25;
+      const i32 whole = q.i32;
+      const f32 part = (q - whole.f64).f32;
+      const i32 now = pos >> 2;
+      const u32 a = phases[(now - whole) & (STEPS - 1)];
+      const u32 b = phases[(now - whole - 1) & (STEPS - 1)];
+      const f32 there = fmax((a - b).f32, 1.0) * (1.0 / PHASE_ONE);                // cycles per sample at that place
+      const f32 is = ((phases[now] - a).f32) * (1.0 / PHASE_ONE) + there * part;
+      const f32 s = 1.0 - (4.0 * (1.0 - slope) / cycle + 0.125 * (is - ago)) / there;
+      return fmax(fmin(s, 0.98), -3.0);                                           // from near standstill to four times as fast
+   }
+
+   // Chorus: a copy's delay at its place in the sweep. A straight line with a parabola at each end.
+   f32 sweptDelay(i32 c)
+   {
+      const f32 t = sweep[c] < 1.0 ? sweep[c] : 2.0 - sweep[c];
+      const f32 e = fmin(t, 1.0 - t);
+      const f32 bent = (e < TURN ? e * e * (0.5 / TURN) : e - 0.5 * TURN) * (1.0 / (1.0 - TURN));
+      return (SHORTEST[c] + SWEEP_TIME[c] * (t < 0.5 ? bent : 1.0 - bent)) * (4.0 * EC.samplerate.f32);
+   }
+
+   // Unison takes over while it isn't heard: its copies start from their places again.
+   void startUnison()
+   {
+      for (i32 c = 1; c < COPIES; c++)
+      {
+         delay[c] = (START[c] * repeat).f64;
+         fade[c] = 0.0;
+      }
+      moving = false;
+   }
+
+   void setPitch(f32 key)
+   {
+      const f32 hz = 440.0 * exp2((fmin(fmax(key, -60.0), 200.0) - 69.0) * (1.0 / 12.0));
+      cycle = fmin(fmax(4.0 * EC.samplerate / hz, 10.0), LONGEST_REPEAT);          // below 8 Hz a fixed length
+      reps = fmax(fmin(floor(LONGEST_REPEAT / cycle), cycles.f32), 1.0);           // as many as asked for, or as fit
+      repeat = cycle * reps;
+   }
+
+   // Planetary: an offset at x from the centre (0) to the outside (1). With 7 voices x is 1/3, 2/3 and 1, three pairs; other
+   // numbers of voices are spread evenly along straight lines between them.
+   f32 planetaryPlace(f32 x, bool flat)
+   {
+      const f32 at = fmin(fmax(3.0 * x, 0.0), 3.0);
+      const i32 k = smin(at.i32, 2);
+      const f32 a = flat ? PLANETARY_FLAT[k] : PLANETARY_SHARP[k];
+      const f32 b = flat ? PLANETARY_FLAT[k + 1] : PLANETARY_SHARP[k + 1];
+      const f32 y = a + (b - a) * (at - k.f32);
+      return flat ? -y : y;
+   }
+
+   // Planetary: how far the knob, 0 to 1, opens the offsets.
+   f32 planetaryKnob(f32 x)
+   {
+      const f32 m = 127.0 * x;
+      if (m < 7.0) { return m * (1.0 / 7.0) * PLANETARY_KNOB[1]; }
+      const f32 at = (m + 1.0) * 0.125;
+      const i32 k = smin(at.i32, 15);
+      return PLANETARY_KNOB[k] + (PLANETARY_KNOB[k + 1] - PLANETARY_KNOB[k]) * (at - k.f32);
+   }
+
+   f32 random()
+   {
+      seed = seed ^ (seed << 13);
+      seed = seed ^ (seed >>> 17);
+      seed = seed ^ (seed << 5);
+      return seed.f32 * (1.0 / 2147483648.0);
+   }
+
+   // Oracle: the next point of a curve. It leans towards the last one, so the copy also strays for longer than one step. -1 to 1.
+   f32 nextPoint(f32 last) { return 0.6 * last + 0.4 * random(); }
+
+   void startOracle()
+   {
+      seed = noteSeed;
+      for (i32 i = 0; i < 8; i++) { const f32 stir = random(); }
+      curveMean = 0.0;
+      for (i32 c = 1; c < COPIES; c++)
+      {
+         f32 v = 0.0;
+         for (i32 i = 0; i < 6; i++) { v = nextPoint(v); }
+         walkA[c] = v;
+         walkB[c] = nextPoint(walkA[c]);
+         walkC[c] = nextPoint(walkB[c]);
+         walkD[c] = nextPoint(walkC[c]);
+         walkAt[c] = 0.5 + 0.49 * random();
+         walkStep[c] = 16.0 / ((2.1 + 0.9 * random()) * EC.samplerate.f32);         // a point every 1.2 to 3 seconds
+         stroll(c);
+      }
+      centre(lastVoices);
+   }
+
+   // Oracle: moves a copy along its curve, a cubic B-spline, which never jumps, never bends sharply and never stops at a point.
+   void stroll(i32 c)
+   {
+      f32 t = walkAt[c] + walkStep[c];
+      if (t >= 1.0)
+      {
+         t = t - 1.0;
+         walkA[c] = walkB[c];
+         walkB[c] = walkC[c];
+         walkC[c] = walkD[c];
+         walkD[c] = nextPoint(walkC[c]);
+      }
+      walkAt[c] = t;
+      const f32 u = 1.0 - t;
+      curve[c] = (u * u * u * walkA[c] + (4.0 + t * t * (3.0 * t - 6.0)) * walkB[c] + (4.0 + u * u * (3.0 * u - 6.0)) * walkC[c] + t * t * t * walkD[c]) * (1.0 / 6.0);
+   }
+
+   // Oracle: the copies' common movement, which is taken out so that they stay in tune together.
+   void centre(i32 n)
+   {
+      const i32 last = 2 * (n / 2);
+      f32 sum = 0.0;
+      for (i32 c = 1; c <= last; c++) { sum = sum + curve[c]; }
+      curveMean = last > 0 ? sum / last.f32 : 0.0;
+   }
+
+   // How fast a copy's delay grows, from its place, the style and Detune.
+   f32 driftOf(i32 c)
+   {
+      if (style == 1) { return -place[c] * open; }
+      const f32 at = style == 3 ? place[c] + ORACLE_WANDER * (curve[c] - curveMean) : place[c];
+      const f32 y = at * span;
+      return -y * (1.0 + y * (0.5 + y * 0.16666667));                               // 1 - 2^(semitones / 12)
+   }
+
+   void setDrift(i32 c, f32 d)
+   {
+      drift[c] = d;
+      pace[c] = fabs(d) * (1.0 - TURN) / (SWEEP_TIME[c] * EC.samplerate.f32);
+   }
+
+   // Where the copies sit in pitch, for the number of voices and the style.
+   void setPlaces(i32 n)
+   {
+      const i32 pairs = n / 2;
+      const bool odd = (n % 2) == 1;
+      f32 mean = 0.0;
+      for (i32 p = 0; p < pairs; p++)
+      {
+         const i32 flat = 2 * p + 1;
+         const i32 sharp = flat + 1;
+         const f32 gap = odd ? 1.0 / pairs.f32 : 2.0 / (n - 1).f32;
+         const f32 x = odd ? (p + 1).f32 * gap : (p.f32 + 0.5) * gap;
+         const bool outer = p == pairs - 1;
+         place[flat] = outer ? -0.97 : -(x + NUDGE_FLAT[p] * gap);
+         place[sharp] = outer ? 1.0 : x + NUDGE_SHARP[p] * gap;
+         if (style == 2) { place[flat] = -x; place[sharp] = x; }
+         if (style == 1) { place[flat] = planetaryPlace(x, true); place[sharp] = planetaryPlace(x, false); }
+         mean = mean + place[flat] + place[sharp];
+      }
+      // Oracle: Original's places, moved so that they are in tune on average, the outermost copy at ORACLE_PLACE.
+      if (style == 3 && pairs > 0)
+      {
+         mean = mean / (2 * pairs).f32;
+         f32 most = 0.0001;
+         for (i32 c = 1; c <= 2 * pairs; c++)
+         {
+            place[c] = place[c] - mean;
+            most = fmax(most, fabs(place[c]));
+         }
+         for (i32 c = 1; c <= 2 * pairs; c++) { place[c] = place[c] * (ORACLE_PLACE / most); }
+      }
+   }
+
+   // Which copies there are.
+   void setVoices(i32 n)
+   {
+      const i32 pairs = n / 2;
+      for (i32 p = 0; p < 8; p++)
+      {
+         const bool on = p < pairs;
+         const i32 flat = 2 * p + 1;
+         const i32 sharp = flat + 1;
+         if (on)
+         {
+            for (i32 c = flat; c <= sharp; c++)
+            {
+               if (!wanted[c] && gain[c][0] + gain[c][1] == 0.0)
+               {
+                  delay[c] = (START[c] * repeat).f64;
+                  fade[c] = 0.0;
+                  arrived[c] = false;
+               }
+            }
+         }
+         wanted[flat] = on;
+         wanted[sharp] = on;
+      }
+      setPlaces(n);
+      used = smax(used, 2 * pairs);
+   }
+
+   // The levels to go to: equal power, each pair to opposite sides, the next pair the other way round. The centre fills up
+   // what is missing while copies wait for their first sound.
+   void setLevels(i32 n, f32 spread)
+   {
+      const i32 pairs = n / 2;
+      const bool odd = (n % 2) == 1;
+      const f32 part = 1.0 / n.f32;
+      const f32 w = fmin(fmax(spread, 0.0), 1.0);
+      f32<2> missing = 1.0;
+      bool all = true;
+      for (i32 p = 0; p < 8; p++)
+      {
+         const i32 flat = 2 * p + 1;
+         const i32 sharp = flat + 1;
+         if (p < pairs)
+         {
+            const f32 x = odd ? (p + 1).f32 / pairs.f32 : (2 * p + 1).f32 / (n - 1).f32;
+            const f32 pan = ((p % 2) == 0 ? x : -x) * w;
+            const f32<2> right = <part * (1.0 - pan), part * (1.0 + pan)>;
+            const f32<2> left = <part * (1.0 + pan), part * (1.0 - pan)>;
+            if (arrived[flat]) { goal[flat] = sqrt(left); missing = missing - left; } else { goal[flat] = 0; all = false; }
+            if (arrived[sharp]) { goal[sharp] = sqrt(right); missing = missing - right; } else { goal[sharp] = 0; all = false; }
+         }
+         else
+         {
+            goal[flat] = 0;
+            goal[sharp] = 0;
+         }
+      }
+      if (n == 1) { goal[0] = 1.0; }
+      else if (all) { goal[0] = odd ? sqrt(part) : 0.0; }
+      else { goal[0] = sqrt(fmax(missing, 0.0)); }
+      settle = (0.1 * EC.samplerate.f32).i32;
+   }
+
+   // Looks after one copy: lets it in when there is something to play, and moves it by whole repeats.
+   void tend(i32 c)
+   {
+      if (!arrived[c])
+      {
+         if (wanted[c] && (blend < 1.0 ? delay[c] : swept[c]) + 16.0 <= known.f64)
+         {
+            arrived[c] = true;
+            want[c] = cyclesAgo(delay[c]);
+            lastWidth = -1.0;
+         }
+         return;
+      }
+      if (fade[c] > 0.0 || blend == 1.0) { return; }
+      const f32 ago = moving ? want[c] : cyclesAgo(delay[c]);
+      const f32 speed = 4.0 * fabs(drift[c]);                                      // frames per sample
+      const f32 length = fmin(fmax(0.15 * repeat / fmax(speed, 0.000001), 8.0), (moving ? 0.004 : 0.1) * EC.samplerate.f32);   // samples
+      const bool flat = drift[c] >= 0.0;
+      f32 by = 0.0;                                                                // cycles to move, whole repeats
+      f64 to = 0.0;
+      if (ago >= (flat ? 1.0 : 1.3) * reps)
+      {
+         by = -reps * floor(ago / reps);
+         to = delayAt(ago + by, ((ago + by) * cycle).f64);
+      }
+      else if (!flat && delay[c] < (speed * (length + 24.0)).f64 && delay[c] + repeat.f64 + 64.0 < known.f64)
+      {
+         by = reps;
+         to = delayAt(ago + by, delay[c] + repeat.f64);
+      }
+      if (by != 0.0)
+      {
+         oldDelay[c] = delay[c];
+         turns[c] = -by;
+         want[c] = ago + by;
+         delay[c] = to;
+         fade[c] = 1.0;
+         fadeStep[c] = 1.0 / length;
+      }
+   }
+
+   process
+   {
+      // The input and the phase of the note.
+      const f32<8> x = is_finite(in) ?? in : 0.0;
+      const f32 key = 60.0 + 15.0 * (pitch.+);
+      bool changed = false;
+      if (key != lastKey || cycles != lastCycles)
+      {
+         lastKey = key;
+         lastCycles = cycles;
+         held = 0;
+         changed = true;
+      }
+      if (changed) { setPitch(key); }
+      phase = phase + (4.0 / cycle).f64;
+      if (phase >= 1024.0) { phase = phase - 1024.0; }
+      phases[pos >> 2] = (phase * PHASE_ONE.f64).u32;
+      if (changed)
+      {
+         for (i32 c = 1; c <= used; c++)
+         {
+            if (!arrived[c]) { delay[c] = (START[c] * repeat).f64; }
+            else if (!moving) { want[c] = cyclesAgo(delay[c]); }
+         }
+         moving = true;
+      }
+      for (i32 i = 0; i < 4; i++) { line[pos + i] = <x[2 * i], x[2 * i + 1]>; }
+      if (pos == 0) { for (i32 i = 0; i < 4; i++) { line[FRAMES + i] = line[i]; } }
+      known = smin(known + 4, FRAMES);
+      held = smin(held + 1, FRAMES);
+      if (held > smax((0.75 * repeat).i32, 200)) { moving = false; }
+
+      // The mode: at once when a note starts, otherwise a cross-fade as soon as the delay line is full.
+      const f32 aim = mode == 1 ? 1.0 : 0.0;
+      if (known == 4)
+      {
+         blend = aim;
+         // What makes this note's movement its own. Positions are rounded to 1/24 beat, so that the size of the blocks doesn't matter.
+         starts = starts + 1;
+         const i32 when = playing ? floor(fmin(fmax(beats, -10000000.0), 10000000.0) * 24.0 + 0.5).i32 : starts;
+         noteSeed = ((floor(fmin(fmax(key, -60.0), 200.0) + 0.5).i32 + 64) * 73856093) ^ (when * 19349663) ^ (playing ? 83492791 : 0);
+         if (noteSeed == 0) { noteSeed = 1; }
+      }
+      else if (blend != aim && known == FRAMES)
+      {
+         if (blend == 1.0) { startUnison(); }
+         const f32 step = 1.0 / (SWITCH_TIME * EC.samplerate.f32);
+         blend = aim > blend ? fmin(blend + step, 1.0) : fmax(blend - step, 0.0);
+      }
+
+      // Changed settings.
+      const i32 n = smax(smin(voices, 16), 1);
+      if (n != lastVoices)
+      {
+         setVoices(n);
+         lastDetune = -1.0;
+         lastWidth = -1.0;
+      }
+      if (style != lastStyle)
+      {
+         // The copies glide to their new places.
+         if (lastStyle >= 0)
+         {
+            for (i32 c = 1; c < COPIES; c++) { from[c] = drift[c]; }
+            morph = 1.0;
+         }
+         lastStyle = style;
+         setPlaces(n);
+         if (style == 3) { startOracle(); centre(n); }
+         lastDetune = -1.0;
+      }
+      if (detune != lastDetune || morph > 0.0)
+      {
+         lastDetune = detune;
+         morph = fmax(morph - 1.0 / (STYLE_TIME * EC.samplerate.f32), 0.0);
+         open = style == 1 ? planetaryKnob(fmin(fmax(detune, 0.0), 1.0)) : 0.0;
+         span = fmin(fmax(detune, 0.0), 1.0) * 0.05776226505;            // ln 2 / 12
+         for (i32 c = 1; c <= used; c++)
+         {
+            const f32 to = driftOf(c);
+            setDrift(c, morph > 0.0 ? to + (from[c] - to) * morph : to);
+         }
+      }
+      turn = (turn + 1) & 15;
+      if (style == 3)
+      {
+         if (turn == 0) { centre(n); }
+         stroll(turn + 1);
+         if (morph == 0.0 && turn < used) { setDrift(turn + 1, driftOf(turn + 1)); }
+      }
+      if (turn < used) { tend(turn + 1); }
+      if (width != lastWidth || n != lastVoices)
+      {
+         lastWidth = width;
+         lastVoices = n;
+         setLevels(n, width);
+      }
+
+      // Levels glide. At rest they are exact, and copies that went silent are done.
+      if (settle > 0)
+      {
+         settle = settle - 1;
+         const f32 keep = 1.0 - 1.0 / ((known < FRAMES ? START_TIME : CHANGE_TIME) * EC.samplerate.f32);
+         f32<2> missing = 1.0;
+         for (i32 c = 1; c <= used; c++)
+         {
+            gain[c] = goal[c] + (gain[c] - goal[c]) * keep;
+            missing = missing - gain[c] * gain[c];
+         }
+         gain[0] = sqrt(fmax(missing, 0.0));                                        // equal power on the way too
+         if (settle == 0)
+         {
+            for (i32 c = 0; c <= used; c++) { gain[c] = goal[c]; }
+            used = 2 * (n / 2);
+         }
+      }
+
+      // The copies.
+      f32<8> sum = x * <gain[0][0], gain[0][1], gain[0][0], gain[0][1], gain[0][0], gain[0][1], gain[0][0], gain[0][1]>;
+      for (i32 c = 1; c <= used; c++)
+      {
+         f32<8> y = 0;
+         if (blend < 1.0)
+         {
+            const f32 slope = drift[c];
+            const bool bend = moving && arrived[c];
+            f32 s = slope;
+            if (bend)
+            {
+               want[c] = want[c] + 4.0 * slope / cycle;
+               s = follow(delay[c], want[c], slope);
+            }
+            f64 d = delay[c] + (4.0 * s).f64;                                          // the delay at the last of the four frames
+            if ((s < 0.0 && d < 0.5) || d > LONGEST.f64) { d = delay[c]; s = 0.0; }    // nowhere to go: stays, undetuned
+            const f64 from = delay[c] + s.f64;
+            delay[c] = d;
+            if (arrived[c])
+            {
+               y = bend ? readFast(from, s) : read(from, s);
+               if (fade[c] > 0.0)
+               {
+                  f32 os = bend ? follow(oldDelay[c], want[c] + turns[c], slope) : slope;
+                  f64 o = oldDelay[c] + (4.0 * os).f64;
+                  if ((os < 0.0 && o < 0.5) || o > LONGEST.f64) { o = oldDelay[c]; os = 0.0; }
+                  const f64 oldFrom = oldDelay[c] + os.f64;
+                  oldDelay[c] = o;
+                  y = y + ((bend ? readFast(oldFrom, os) : read(oldFrom, os)) - y) * fade[c];
+                  fade[c] = fade[c] - fadeStep[c];
+               }
+            }
+         }
+         if (blend > 0.0)
+         {
+            sweep[c] = sweep[c] + pace[c];
+            if (sweep[c] >= 2.0) { sweep[c] = sweep[c] - 2.0; }
+            const f64 d = sweptDelay(c).f64;
+            const f64 s = (d - swept[c]) * 0.25;
+            if (arrived[c]) { y = y + (read(swept[c] + s, s.f32) - y) * blend; }
+            swept[c] = d;
+         }
+         if (arrived[c])
+         {
+            const f32<2> g = gain[c];
+            sum = sum + y * <g[0], g[1], g[0], g[1], g[0], g[1], g[0], g[1]>;
+         }
+      }
+      pos = (pos + 4) & (FRAMES - 1);
+      out = sum;
+   }
+}

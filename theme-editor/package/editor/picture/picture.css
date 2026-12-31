@@ -1,0 +1,74 @@
+/* Themes: Theme Editor: the picture of Bitwig's window (picture/picture.js). Drawn by this mod; nothing of Bitwig's. */
+.pc-stage { position: relative; overflow: hidden; }
+.pc-scene { font: 12px/1 Lato, "Segoe UI", system-ui, sans-serif; user-select: none; }
+.pc-scene.pc-drawn { position: absolute; left: 0; top: 0; width: 1919px; height: 1029px; transform-origin: top left; background: #000; }
+.pc-scene.pc-drawn .pa, .pc-scene.pc-drawn .pc, .pc-scene.pc-drawn .pt { position: absolute; }
+.pc-scene .pa { pointer-events: none; }
+.pc-scene .pg { position: absolute; }
+.pc-scene .pc-clip { overflow: hidden; }
+/* an outline around the fill, not over it; and a row of the window drawn without outlines */
+.pc-scene .pc-groove { background-clip: padding-box; }
+.pc-scene.pc-plain-header .pr-header .pc-ol, .pc-scene.pc-plain-main .pr-main .pc-ol, .pc-scene.pc-plain-footer .pr-footer .pc-ol { border-color: transparent !important; }
+.pc-scene .pa [data-k], .pc-scene .pa [data-kt], .pc-scene .pa [data-kb], .pc-scene .pa [data-kc], .pc-scene .pa [data-kf], .pc-scene .pa [data-ks] { pointer-events: auto; cursor: pointer; }
+.pc-scene .pc { box-sizing: border-box; }
+.pc-scene .pt { white-space: nowrap; line-height: 1; }
+.pc-scene .pt-u { text-decoration: underline; }
+.pc-scene svg.pc { pointer-events: none; }
+.pc-scene svg.pc [data-kf], .pc-scene svg.pc [data-ks] { pointer-events: visiblePainted; }
+
+/* Bitwig's raised look (Gradient): a light top over the colour; a theme with Gradient: false is flat */
+.pc-scene .pc-grad { background-image: linear-gradient(rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0.08)); }
+.pc-scene.pc-flat .pc-grad { background-image: none; }
+
+.pc-scene .pc-stripes { background-image: repeating-linear-gradient(135deg, var(--c, transparent) 0 2px, transparent 2px 8px); }
+.pc-scene .pc-grid { pointer-events: none !important;
+  background-image: linear-gradient(90deg, var(--c, transparent) 1px, transparent 1px), linear-gradient(90deg, var(--c2, transparent) 1px, transparent 1px);
+  background-size: 50px 100%, 12.5px 100%; }
+.pc-scene .pc-tri { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.pc-scene .pc-note { background: rgba(0, 0, 0, 0.45); border-radius: 1px; pointer-events: none; }
+
+/* the Contrast tab: only the timeline can be clicked; where a row changes just the timeline, it is outlined */
+.pc-scene.pc-rows * { pointer-events: none !important; }
+.pc-scene.pc-rows .pa [data-ct="lane"] { pointer-events: auto !important; cursor: pointer; }
+.pc-scene.pc-mark-timeline .pc-timeline { outline: calc(2px / var(--z, 1)) dashed var(--sel); z-index: 3; }
+
+/* the Interface tab: the parts its keys change, and what the selected key changes in them */
+.pc-scene .pm { position: absolute; pointer-events: none; border-radius: 2px; }
+.pc-scene .pm.pm { z-index: 5; }
+.pc-scene .pm:is([data-part="bars"], [data-part="outlines.main"], [data-part="sides.track-headers"], [data-part="sides.inspector"], [data-part="sides.browser"]) { z-index: 4; } /* these have other parts in them */
+.pc-scene.pc-parts *, .pc-scene.pc-parts .pa .pc * { pointer-events: none !important; cursor: default; }
+.pc-scene.pc-parts .pm:not(.pm-shows), .pc-scene.pc-parts .pa .pm:not(.pm-shows) { pointer-events: auto !important; cursor: pointer; }
+.pc-scene.pc-parts .pc-mark { outline: calc(1.5px / var(--z, 1)) solid var(--sel); }
+.pc-scene.pc-parts .pm:is(.pc-sel, .pc-hover) { outline-offset: calc(-1.5px / var(--z, 1)); }
+
+.pc-scene .pc-hover { outline: calc(1px / var(--z, 1)) solid rgba(46, 196, 182, .8); }
+.pc-scene .pc-sel { outline: calc(1.5px / var(--z, 1)) solid var(--sel); z-index: 2; }
+.pc-scene svg .pc-sel { stroke-width: 3; outline: none; }
+.pc-scene .pc-sel-area { outline: calc(1.5px / var(--z, 1)) dashed var(--sel); outline-offset: -2px; }
+
+/* a scene not drawn yet, and "Other colours": the colours as chips */
+.pc-list { max-width: 900px; font-family: var(--chrome); }
+.pa-list { margin: 8px 0 12px; }
+.pa-list h3 { margin: 0 0 6px; font-size: 12px; }
+.pc-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 4px 4px 0; padding: 2px 8px 2px 3px; cursor: pointer; }
+.pc-sw { display: inline-block; width: 14px; height: 14px; border-radius: 2px; border: 1px solid rgba(255, 255, 255, 0.25); background-image: none; }
+.pa-list.pc-sel-area { outline: none; }
+.pc-chip.pc-on { border-color: var(--sel); background: var(--teal-sel); }
+/* Preview: the picture without the editor's marks */
+body.previewing .pc-scene :is(.pc-hover, .pc-sel, .pc-sel-area, .pc-timeline, .pc-mark) { outline: none !important; }
+
+/* Bitwig renders its text a little heavier than a browser does */
+.pc-scene.pc-drawn .pt { -webkit-text-stroke: 0.15px currentColor; }
+
+/* a drawn scene's colours it has nothing to show for, under it */
+.pc-under { max-width: 1100px; margin-top: 10px; }
+.pc-under .muted { margin-right: 6px; }
+/* a device that opens its own scene */
+.pc-scene [data-goto], .pc-scene [data-goto] * { cursor: zoom-in !important; }
+/* a meter's run between two colours (--c at the top, --c2 below) */
+.pc-scene .pc-vgrad { background-image: linear-gradient(var(--c, transparent), var(--c2, transparent)); }
+/* the EQ curve: its bands' colours, or EQ Curve Line when the theme has Gradient: false */
+.pc-scene .eq-f { display: none; }
+.pc-scene.pc-flat .eq-f { display: inline; }
+.pc-scene.pc-flat .eq-g { display: none; }
+.pc-scene svg .eq-g.pc-sel, .pc-scene svg .eq-f.pc-sel { stroke-width: 12; }

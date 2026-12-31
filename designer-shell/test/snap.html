@@ -1,0 +1,103 @@
+<!doctype html>
+<!--
+  Snap (a knob's stepping, off by default): the inspector's Snap section writes "snap" as N even steps, {"step": size} or
+  "choices", takes it off again without leaving anything behind, and the checks say what each needs. A parameter the
+  plug-in already steps is said to snap on its own, with no option. Drives the real builder in a frame with its own
+  fixture; the builder's saved state is put back afterwards.
+
+  Laid out and opened as outline_drag.html (designer-shell/{builder,test} beside plugin-panels-framework/builder and editor-server-framework/core,
+  served over http; ?builder=<url> for another copy). Result: the page title, SNAP_TEST_PASS or SNAP_TEST_FAIL, and a
+  line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Snap test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name, extra) => Object.assign({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" }, extra || {});
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "Gain"), param(2, "Mode", { steps: 4, step_names: ["A", "B", "C", "D"], text: "A" })] };
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Snap fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [
+      { knob: "Gain", label: "Gain", width: 60, x: 10, y: 20 },
+      { knob: "Mode", label: "Mode", width: 60, x: 90, y: 20 },
+    ], width: 200, height: 212 }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  localStorage.setItem(KEY, JSON.stringify({ file, fileName: "snap-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+  frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  await wait(900);
+
+  try {
+    const W = frame.contentWindow, D = W.document;
+    const items = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0].canvas;
+    const node = (i) => [...D.querySelectorAll(".pv-placed")].find((n) => n.dataset.path === JSON.stringify(["columns", 0, "items", 0, "canvas", i]));
+    const select = async (i) => { node(i).dispatchEvent(new W.PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 })); node(i).dispatchEvent(new W.PointerEvent("pointerup", { bubbles: true, button: 0 })); await wait(); };
+    const inspector = () => D.getElementById("inspector");
+    /** The inspector field whose label is `label`: its select or input. */
+    const field = (label, tag) => [...inspector().querySelectorAll(".field")].filter((f) => {
+      const l = f.querySelector(":scope > label");
+      return l && l.textContent.trim().toLowerCase() === label;
+    }).map((f) => f.querySelector(tag)).find(Boolean);
+    const choose = async (value) => {
+      const s = field("snap", "select"), o = [...s.options].find((x) => x.textContent === value);
+      s.value = o.value; s.dispatchEvent(new W.Event("change", { bubbles: true })); await wait();
+    };
+    const type = async (label, v) => { const n = field(label, "input"); n.value = String(v); n.dispatchEvent(new W.Event("input", { bubbles: true })); n.dispatchEvent(new W.Event("change", { bubbles: true })); await wait(); };
+    const problems = () => [...D.querySelectorAll("#problems li, .problems li, .prob")].map((e) => e.textContent).join(" | ");
+    for (let t = 0; t < 60 && !(node(0) && node(1)); t++) await wait(250); // the preview drawn (slow on a busy machine)
+
+    await select(0);
+    const s0 = field("snap", "select");
+    check(!!s0 && s0.options[s0.selectedIndex].textContent === "off (smooth)", "a knob on a continuous parameter: Snap, off by default", s0 ? s0.options[s0.selectedIndex].textContent : "no snap field");
+    check(!("snap" in items()[0]), "off writes nothing");
+
+    await choose("even steps");
+    check(items()[0].snap === 11, "even steps: snap 11 (tenths)", JSON.stringify(items()[0].snap));
+    await type("steps", 5);
+    check(items()[0].snap === 5, "5 steps typed: snap 5", JSON.stringify(items()[0].snap));
+
+    await choose("a step in values units");
+    check(JSON.stringify(items()[0].snap) === '{"step":1}', "a step in units: snap {step: 1}", JSON.stringify(items()[0].snap));
+    check(/needs the knob's values/.test(problems()), "without values, Problems says a step in units needs them", problems().slice(0, 160));
+
+    await choose("the choices");
+    check(items()[0].snap === "choices", "the choices: snap \"choices\"", JSON.stringify(items()[0].snap));
+    check(/needs the knob's choices/.test(problems()), "without choices, Problems says it needs them", problems().slice(0, 160));
+
+    await choose("even steps");
+    check(items()[0].snap === 5, "back to even steps: the 5 typed before", JSON.stringify(items()[0].snap));
+
+    await choose("off (smooth)");
+    check(!("snap" in items()[0]) && !("choices" in items()[0]), "off again: no snap and no choices left", JSON.stringify(items()[0]));
+
+    await select(1);
+    const t = inspector().textContent;
+    check(/Stepped by the plug-in \(4 steps\)/.test(t) && !field("snap", "select"), "a parameter the plug-in steps: said, and no Snap option", /Stepped by the plug-in[^.]*/.exec(t)?.[0] || "no note");
+  } catch (e) {
+    check(false, "the test ran", e.stack || e.message);
+  } finally {
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  document.title = failed ? "SNAP_TEST_FAIL" : "SNAP_TEST_PASS";
+  out.textContent = lines.join("\n") + "\n\n" + document.title;
+})();
+</script>
+</body>
+</html>

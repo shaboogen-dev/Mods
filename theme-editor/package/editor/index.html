@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Designer: Themes</title>
+<script>
+  // The shared editor core, in Framework: Editor Server's folder: served beside this mod's pages; opened any other way
+  // (from disk, a web host), in that mod's folder beside this one, as in an install.
+  var EDITOR_CORE = location.protocol === "http:" && /^\/[0-9a-f]{32}\//.test(location.pathname) ? "../editor-server-framework/" : "../../editor-server-framework/core/";
+  document.write('<link rel="stylesheet" href="' + EDITOR_CORE + 'core.css">');
+</script>
+<link rel="stylesheet" href="picture/picture.css">
+<link rel="stylesheet" href="editor.css">
+</head>
+<body>
+<dialog id="new-dialog">
+  <form method="dialog">
+    <h2 id="new-title">New theme</h2>
+    <div class="field"><label for="new-name">Name</label><div class="ctl"><input id="new-name" type="text" spellcheck="false" autocomplete="off"></div></div>
+    <div class="field"><label for="new-in">Theme folder</label><div class="ctl"><select id="new-in"></select></div></div>
+    <p id="new-msg" class="muted"></p>
+    <div class="dialog-tools"><button value="cancel">Cancel</button><button id="new-ok" value="default" class="primary">Create</button></div>
+  </form>
+</dialog>
+<script>document.write('<script src="' + EDITOR_CORE + 'load.js"><\/script>');</script>
+<script>
+  if (window.EditorCore) ["vendor/polarity/theme-format.js", "vendor/polarity/colors.js", "keys.js", "files.js", "help.js", "picture/areas.js", "picture/contrast.js", "picture/shapes.js", "picture/picture.js", "picture/scene-arrange.js", "picture/scene-devices.js", "assets.js", "app.js"].forEach(function (f) { document.write('<script src="' + f + '"><\/script>'); });
+  else document.write("<p style='padding:16px'>The theme editor needs Framework: Editor Server. Its folder, <code>editor-server-framework</code>, must be beside this mod's, as in Patchbay's <code>mods</code> folder.</p>");
+</script>
+</body>
+</html>

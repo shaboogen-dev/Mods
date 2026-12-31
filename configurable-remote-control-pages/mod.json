@@ -4,7 +4,7 @@
     "id": "configurable-remote-control-pages",
     "name": "Device: More Remote Control Pages",
     "area": "Device",
-    "version": "1.1.0-dev.2",
+    "version": "1.1.0",
     "author": "shaboogen",
     "description": "Shows 1, 2 or 3 Remote Controls pages side by side, set per device in the Device Inspector. Previous and Next move by that many pages",
     "documentation": "readme"

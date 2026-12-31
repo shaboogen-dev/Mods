@@ -1,0 +1,33 @@
+component pitches_plus_setter
+{
+   // The pop-out editor's up and down buttons, as Pitches' own: every step's pitch one semitone up or
+   // down, all 64 steps. ROLL[64..127], the note states (starts, holds, rests), are left as they are.
+   // The new array goes back to ROLL as one event, as Pitches' buttons send theirs.
+
+   value_inport f32[128] roll;
+   event_outport f32[128] out;
+
+   f32[128] shifted = zero_init;
+
+   void shift(f32 by)
+   {
+      shifted = roll;
+      for (i32 i = 0; i < 64; i++)
+      {
+         shifted[i] = shifted[i] + by;
+      }
+   }
+
+   // (Nitro sends only from the handlers themselves, not from a function they call.)
+   event_inport void nudge_up
+   {
+      shift(0.1 / 12);
+      send out(shifted);
+   }
+
+   event_inport void nudge_down
+   {
+      shift(0 - 0.1 / 12);
+      send out(shifted);
+   }
+}

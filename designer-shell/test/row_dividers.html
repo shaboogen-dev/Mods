@@ -1,0 +1,134 @@
+<!doctype html>
+<!--
+  Row dividers (r20): "show divider" on a Row entry writes "row_dividers" on its column of the sections (one per row,
+  beside "pins"), and the preview draws Bitwig's separator line along the row's top edge, across that column only, one
+  divider_width thick, in the separator's colour. The first row has none (its box is greyed). It takes no room: the
+  cells and the items stay where they were. Adding and removing rows keeps each divider with its row; the checks on
+  the key. Drives the real builder in a frame with its own fixture; the builder's saved state is put back afterwards.
+
+  Laid out and opened as outline_drag.html (designer-shell/{builder,test} beside plugin-panels-framework/builder and editor-server-framework/core,
+  served over http; ?builder=<url> for another copy). Result: the page title, ROW_DIVIDERS_TEST_PASS or
+  ROW_DIVIDERS_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Row dividers test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name) => ({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" });
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "A"), param(2, "B")] };
+  // two columns (120 and the rest of the page, with a column divider between them); column 1 has three rows of 70, column 2 two
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Row dividers fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [
+      { knob: "A", size: 34, width: 54, x: 30, y: 80, section: "c1r2" },
+      { knob: "B", size: 34, width: 54, x: 160, y: 20, section: "c2r1" },
+    ], width: 300, height: 210, sections: { columns: [{ rows: [1, 1, 1], pin: 120 }, { rows: [1, 1], divider: true }] } }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const load = async (f) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "row-dividers-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+  };
+
+  try {
+    await load(file);
+    let W = frame.contentWindow, D = W.document;
+    const canvas = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0];
+    const col1 = () => canvas().sections.columns[0];
+    const text = (r) => r.innerText.replace(/\s+/g, " ").trim();
+    /** The Outline's entry for column `col`, row `r` (one band). */
+    const rowEntry = (col, r) => {
+      let c = 0;
+      for (const e of D.querySelectorAll("#outline .on-row")) {
+        const m = /^(column|row) (\d+)/.exec(text(e));
+        if (!m) continue;
+        if (m[1] === "column") c = +m[2]; else if (c === col && +m[2] === r) return e;
+      }
+      return null;
+    };
+    const box = () => [...D.querySelectorAll("#inspector label")].find((l) => /show divider/.test(l.innerText));
+    const tick = async (col, r) => { rowEntry(col, r).click(); await wait(); const b = box().querySelector("input"); b.click(); await wait(); };
+    /** The preview's section lines, in layout units from the canvas's corner. */
+    const drawn = () => {
+      const cv = D.querySelector(".pv-canvas"), r = cv.getBoundingClientRect(), k = r.width / cv.offsetWidth; // the preview draws a unit as a CSS pixel, zoomed
+      return [...cv.querySelectorAll(".pv-sectionline")].map((e) => { const q = e.getBoundingClientRect(), s = W.getComputedStyle(e);
+        return { x: Math.round((q.x - r.x) / k), y: Math.round((q.y - r.y) / k), w: Math.round(q.width / k), h: Math.round(q.height / k), colour: s.backgroundColor }; });
+    };
+    const rowLines = () => drawn().filter((l) => l.w > 1 && l.h === 1).sort((a, b) => a.x - b.x);
+    const columnColour = () => (drawn().find((l) => l.h > 1) || {}).colour;
+    const knobAt = () => { const n = D.querySelector(".pv-placed"), r = n.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(); };
+    const before = knobAt();
+
+    // 1. the first row: nothing above it
+    rowEntry(1, 1).click(); await wait();
+    check(box() && box().querySelector("input").disabled, "Row 1: \"show divider\" is there and greyed (nothing above the first row)", box() ? box().title || box().innerText : "no box");
+
+    // 2. Row 2 of column 1
+    await tick(1, 2);
+    check(JSON.stringify(col1().row_dividers) === "[false,true]", "Row 2's \"show divider\" writes row_dividers [false, true] on its column", JSON.stringify(col1()));
+    let d = rowLines();
+    // the rows' cuts on the canvas as drawn (it takes the height the device leaves it: arrange.cuts, even rows)
+    const CH = () => parseFloat(D.querySelector(".pv-canvas").style.height), cut = (k, n) => Math.floor((CH() * k) / n + 0.5);
+    check(d.length === 1 && d[0].y === cut(1, 3) && d[0].x === 0 && d[0].w === 120 && d[0].h === 1, "the line runs along Row 2's top (a third down), across column 1 only (0 to 120), 1 thick", JSON.stringify(d) + " canvas height " + CH());
+    check(d.length === 1 && d[0].colour === columnColour(), "in the separator's colour, as the column divider", `${d[0] && d[0].colour}, the column's ${columnColour()}`);
+    check(knobAt() === before, "it takes no room: the item stays where it was", `${before} -> ${knobAt()}`);
+
+    // 3. column 2's row 2: its own column
+    await tick(2, 2);
+    d = rowLines();
+    check(JSON.stringify(canvas().sections.columns[1].row_dividers) === "[false,true]" && d.length === 2 && d[1].x === 120 && d[1].x + d[1].w === D.querySelector(".pv-canvas").offsetWidth && d[1].y === cut(1, 2),
+      "column 2's Row 2: a line at its top (half way down) across column 2 only (120 to the canvas's right edge)", JSON.stringify(d));
+
+    // 4. rows added and removed: the divider stays with its row
+    rowEntry(1, 1).click(); await wait();
+    const add = [...D.querySelectorAll(".outline-panel h2 button")].find((x) => /Row/.test(x.textContent));
+    add.click(); await wait();
+    const at = col1().row_dividers ? col1().row_dividers.indexOf(true) : -1;
+    check(col1().rows.length === 4 && at >= 1 && canvas().canvas[0].section === `c1r${at + 1}`, "a row added: the divider stays on the row it was on (the one item A is in)", `${JSON.stringify(col1())}, A in ${canvas().canvas[0].section}`);
+    // remove every row above it: as the first row it has none
+    while (col1().rows.length > 1 && (col1().row_dividers || []).indexOf(true) > 0) {
+      rowEntry(1, 1).click(); await wait();
+      D.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Delete", bubbles: true })); await wait();
+      if (col1().rows.length && (col1().row_dividers || []).indexOf(true) === -1) break;
+    }
+    check(!("row_dividers" in col1()) && !rowLines().some((l) => l.x === 0), "the rows above removed: as the first row it has no divider, and the key is left out", JSON.stringify(col1()));
+
+    // 5. the checks on the key
+    const bad = JSON.parse(JSON.stringify(file));
+    bad.columns[0].items[0].sections.columns[0].row_dividers = "yes";
+    bad.columns[0].items[0].sections.columns[1].row_dividers = [true, false];
+    await load(bad); W = frame.contentWindow; D = W.document;
+    const p = [...D.querySelectorAll("#problems li")].map((l) => l.innerText.replace(/\s+/g, " ")).join(" | ");
+    check(/row_dividers must be a list of true or false/.test(p), "row_dividers that isn't a list is an error", p);
+    check(/the first row has nothing above it/.test(p), "a divider on the first row: a warning that it isn't drawn", p);
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "ROW_DIVIDERS_TEST_FAIL" : "ROW_DIVIDERS_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

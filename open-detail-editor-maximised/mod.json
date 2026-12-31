@@ -4,7 +4,7 @@
     "id": "open-detail-editor-maximised",
     "name": "Detail Editor: Open Maximised",
     "area": "Detail Editor",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "shaboogen",
     "description": "Adds a setting to have clips open maximised as the default behaviour",
     "documentation": "readme"
@@ -30,6 +30,6 @@
   },
   "helper": {
     "jar": "helper.jar",
-    "class": "com.bitwig.mods.opendetaileditormaximised.OpenDetailEditorMaximised"
+    "class": "patchbay.mods.open_detail_editor_maximised.OpenDetailEditorMaximised"
   }
 }

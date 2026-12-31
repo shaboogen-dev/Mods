@@ -2,11 +2,11 @@
   "manifest_version": 2,
   "mod": {
     "id": "audio-analysis-runtime",
-    "name": "Helper: Audio Analysis",
-    "version": "0.1.0-dev.5",
-    "author": "kalifrn",
+    "name": "Audio Analysis Helper",
+    "version": "1.0.0",
+    "author": "shaboogen",
     "description": "Sets up and runs the Python engine the audio clip tools share. Nothing is downloaded until you choose Set Up in an audio clip's right-click menu and confirm",
-    "area": "Audio Clip",
+    "area": "Audio",
     "documentation": "readme"
   },
   "built_against": {

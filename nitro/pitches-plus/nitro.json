@@ -1,0 +1,19 @@
+{
+  "nitro_version": 1,
+  "package": {
+    "id": "pitches-plus",
+    "name": "Grid: Pitches+",
+    "version": "0.5.0",
+    "author": "shaboogen"
+  },
+  "built_against": "6.1.7",
+  "bitwig_versions": ["6.0", "6.0.11", "6.1", "6.1.1", "6.1.2", "6.1.3", "6.1.4", "6.1.7", "6.1.10"],
+  "generate": "src/generator/generate.py",
+  "files": [
+    {"kind": "module", "file": "Pitches+.bwmodule"}
+  ],
+  "requires": [
+    {"id": "custom-device-registrar", "min_version": "1.5.0-dev.2"},
+    {"id": "nitro-panel-items", "min_version": "0.1.0-dev.1"}
+  ]
+}

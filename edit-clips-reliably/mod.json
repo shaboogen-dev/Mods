@@ -4,7 +4,7 @@
     "id": "edit-clips-reliably",
     "name": "Clips: Edit New Clips Reliably",
     "area": "Clips",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "shaboogen",
     "description": "Makes sure that clips come into view when attempting to edit them",
     "documentation": "readme"

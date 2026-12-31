@@ -1,0 +1,125 @@
+<!doctype html>
+<!--
+  Offline test of the questions Designer: Shell asks: Start over, and saving or downloading a shell with errors, with Bitwig's
+  routes mocked. ?builder=<the served builder, with ?edit=1>.
+  Editor Server's window.js (Bitwig opens another item here) runs only at an address like Editor Server's, so open this page
+  from serve.py beside it, which serves it that way; anywhere else the page says so and fails.
+  Its title ends QUESTIONS_TEST_PASS or QUESTIONS_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Designer: Shell, questions</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 800px; border: 1px solid #444; }</style></head>
+<body><pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 300));
+  const done = () => { document.title = "QUESTIONS_TEST_" + (failed ? "FAIL" : "PASS"); out.textContent = lines.join("\n") + "\n" + document.title; };
+  const reply = (j) => new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  const KEY = "plugin-panels-builder", kept = localStorage.getItem(KEY);
+  const param = (index, name) => ({ index, id: "PID" + index, name, value: 0.5, text: "One", steps: 0, step_names: [] });
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" }, parameters: ["Rate", "Depth", "Mix"].map((n, i) => param(i + 1, n)) };
+  const page = (name, canvas) => ({ name, columns: [{ items: [{ canvas, width: 300, height: 150 }] }] });
+  const good = { match: { vendor: "Test", name: "Fixture" }, name: "Questions", pages: [page("Main", [{ knob: "Rate", x: 4, y: 4 }]), page("More", [{ knob: "Mix", x: 4, y: 4 }])] };
+  const bad = { match: { vendor: "Test", name: "Fixture" }, name: "Questions", pages: [
+    page("Main", [{ knob: "Rate", x: 4, y: 4 }, { knob: "Speed_2", label: "Speed", x: 60, y: 4 }, { dropdown: "Depth", width: 80, x: 120, y: 4 }]),
+    page("More", [{ page: 0, label: "Next", width: 40, height: 16, x: 4, y: 4 }, { knob: "Mix", label: "Mix", size: "huge", x: 60, y: 4 }]), page("", [{ toggle: "", x: 4, y: 4 }])] };
+  const posts = [];
+  let editReply = () => new Promise(() => {}); // Bitwig's answer to Edit Shell
+  let bitwig = () => { }; // what window.js waits for
+  const mock = async (url, o) => {
+    const u = String(url);
+    if (/api\/window\/wait/.test(u)) return new Promise((r) => { bitwig = (j) => r(reply(j)); });
+    if (/api\/window\//.test(u)) return reply({});
+    if (/api\/edit\?/.test(u)) return editReply();
+    if (/api\/save/.test(u)) { posts.push(o.body); return reply({ message: "Saved" }); }
+    return new Response("{}", { status: 404 });
+  };
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  let W, D, downloads;
+  const load = async (file) => {
+    sessionStorage.clear();
+    localStorage.setItem(KEY, JSON.stringify({ file, fileName: "q.json", sheet, sheetName: "Fixture VST3", li: 0 }));
+    const src = new URLSearchParams(location.search).get("builder") || "../builder/index.html?edit=1";
+    const hook = setInterval(() => { const w = frame.contentWindow; try { if (w.location.href !== "about:blank" && w.fetch !== mock) { w.fetch = mock; w.confirm = () => { throw new Error("the browser's own question"); }; } } catch (e) { } }, 1);
+    frame.src = src + "&" + Date.now();
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    clearInterval(hook);
+    W = frame.contentWindow; D = W.document; downloads = [];
+    await wait(1200);
+    W.EditorCore.current.download = (t, n) => downloads.push(n);
+  };
+  const q = () => D.querySelector("dialog.ed-ask[open]"), words = () => (q() ? [...q().querySelectorAll("p:not(.buttons), li")].map((n) => n.textContent).join(" | ") : "none");
+  const labels = () => (q() ? [...q().querySelectorAll(".buttons button")].map((b) => b.textContent).join() : "");
+  const press = async (t) => { [...q().querySelectorAll("button")].find((b) => b.textContent === t).click(); await wait(400); };
+  const escape = async () => { q().dispatchEvent(new W.Event("cancel", { cancelable: true })); await wait(); };
+  const sendKey = (k, o, to) => { const e = new W.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...o }); (to || D.body).dispatchEvent(e); return e; };
+  const dropFile = (name, text) => { const dt = new W.DataTransfer(); dt.items.add(new W.File([text], name)); for (const n of ["dragenter", "dragover", "drop"]) (q() || D.body).dispatchEvent(new W.DragEvent(n, { bubbles: true, cancelable: true, dataTransfer: dt })); };
+  try {
+    if (!/^\/[0-9a-f]{32}\/[^/]+\//.test(new URL(new URLSearchParams(location.search).get("builder") || "../builder/index.html", location.href).pathname))
+      throw new Error("open this page from serve.py (in this folder): Editor Server's window.js runs only at an address like its own");
+    const file = () => JSON.stringify(W.EditorCore.current.target.doc().file), $ = (id) => D.getElementById(id);
+    const menu = async (t) => { $("m-file").click(); await wait(100); [...D.querySelectorAll(".picker .picker-row")].find((r) => r.querySelector(".pt").textContent === t).dispatchEvent(new W.MouseEvent("mousedown", { bubbles: true, cancelable: true })); await wait(300); };
+
+    await load(good);
+    $("b-save").click(); await wait();
+    check(!q() && posts.length === 1, "no errors: Save asks nothing", words());
+    let was = file();
+    await menu("Start over");
+    check(words() === "Start over? The layout, the parameter sheet and the overlay are cleared, and the theme goes back to Bitwig's default. To keep the layout, download it first." && labels() === "Start Over,Cancel", "Start over asks", words() + " [" + labels() + "]");
+    const keys = [sendKey("Delete", {}), sendKey("s", { ctrlKey: true }), sendKey("z", { ctrlKey: true }, q())];
+    dropFile("x.json", JSON.stringify(bad));
+    await wait();
+    check(q() && file() === was && posts.length === 1, "while it is open: Delete, Save, Undo and a dropped file do nothing", keys.length + " keys");
+    check(W.EditorCore.unsaved() === true, "while it is open, the Designer window asks before it opens another item");
+    await press("Cancel");
+    check(!q() && file() === was, "Cancel changes nothing");
+    await menu("Start over"); await escape();
+    check(!q() && file() === was, "Escape changes nothing");
+    await menu("Start over"); await press("Start Over");
+    check(file() !== was && !/Rate/.test(file()), "Start Over clears it");
+
+    // Bitwig opens another item here (Editor Server's window.js): one question, about the last item asked for
+    const ask = async (u) => { bitwig({ go: u }); await wait(400); };
+    posts.length = 0; $("b-save").focus(); await ask("#one"); await ask("#two");
+    check(D.querySelectorAll("dialog.ed-ask[open]").length === 1 && /^Bitwig asked to open another item here, and this one has unsaved changes\. Open it and lose them\?$/.test(words()) && labels() === "Open it,Stay here" && D.activeElement.textContent === "Open it", "Bitwig opens another item over unsaved changes: one question, Open it first", words() + " [" + labels() + "]");
+    await press("Stay here"); check(!q() && !W.location.hash, "Stay here opens nothing");
+    await ask("#one"); await ask("#two"); sendKey("Enter", {}, q()); await wait(); check(!q() && W.location.hash === "#two" && W.EditorCore.takeOpenAccepted(), "Enter opens the item asked for last", W.location.hash);
+
+    await load(bad); was = file(); posts.length = 0;
+    $("b-save").click(); await wait();
+    const got = words();
+    lines.push("the question: " + got);
+    check(/^The layout has 4 errors, so Bitwig's own page will show instead of the shell:/.test(got) && /Save it anyway\?$/.test(got) && labels() === "Save Anyway,Cancel", "Save lists the errors", labels());
+    for (const t of ['Knob "Speed" on page "Main": the plug-in has no parameter called "Speed_2"', 'Dropdown "Depth" on page "Main": "Depth" has no steps of its own, so a dropdown needs choices', 'Page button "Next" on page "More": its page was deleted: choose previous, next or a page', 'Toggle on page 3: no parameter is chosen'])
+      check(got.split(" | ").includes(t), t);
+    check([...q().querySelectorAll("li")].every((l) => !/[_{}[\]]/.test(l.textContent.replace("Speed_2", ""))), "no file keys or brackets in the list");
+    await press("Cancel");
+    check(!posts.length && file() === was, "Cancel saves nothing");
+    $("b-save").click(); await wait(); await press("Save Anyway");
+    check(posts.length === 1 && /Speed_2/.test(posts[0]), "Save Anyway sends it to Bitwig as it is");
+    sendKey("s", { ctrlKey: true }); await wait(); check(labels() === "Save Anyway,Cancel", "Ctrl+S asks too"); await escape();
+    await menu("Download");
+    check(/Download it anyway\?$/.test(words()) && labels() === "Download Anyway,Cancel", "Download asks in its own words", labels());
+    await press("Cancel"); check(!downloads.length, "Cancel downloads nothing");
+
+    const many = JSON.parse(JSON.stringify(bad)); for (let i = 0; i < 30; i++) many.pages[0].columns[0].items[0].canvas.push({ knob: "Missing " + i, x: 4, y: 60 });
+    let go; editReply = () => new Promise((r) => { go = () => r(reply({ sheet, panel: good, panel_file: "good.json" })); });
+    await load(many); was = file();
+    $("b-save").click(); await wait();
+    const ul = q().querySelector("ul");
+    check(ul.scrollHeight > ul.clientHeight && q().getBoundingClientRect().height < 420, "a long list scrolls inside the question", Math.round(q().getBoundingClientRect().height) + " px high");
+    go(); await wait(500);
+    check(q() && file() === was, "a shell that arrives from Bitwig while a question is open waits for its answer");
+    await press("Cancel"); await wait(500);
+    check(!/Missing/.test(file()), "then it opens");
+  } catch (e) { check(false, "the test ran", String(e && e.stack || e)); }
+  if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  done();
+})();
+</script></body></html>

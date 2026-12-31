@@ -4,7 +4,7 @@
     "id": "exclusive-arm",
     "name": "Track: Exclusive Arm",
     "area": "Track",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "shaboogen",
     "description": "Adds a setting that mirrors the functionality of Exclusive Solo for the Record Arm button",
     "documentation": "readme"

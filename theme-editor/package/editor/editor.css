@@ -1,0 +1,88 @@
+/* Designer: Themes: what the shared editor core's stylesheet doesn't have. */
+
+/* the canvas: the picture and the guides are laid out by the page, from the stage's corner */
+#preview-wrap, #preview { position: static; transform: none !important; }
+#te-view-picker { white-space: nowrap; }
+.te-card { max-width: 720px; margin: 0 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 18px; font-family: var(--chrome); }
+.te-card h2 .tag { text-transform: none; letter-spacing: 0; }
+.te-card code { font-family: var(--mono); font-size: 11px; }
+
+/* Text: the theme's files, side by side, or under each other where there is no room */
+.te-texts { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; padding: 10px; }
+.te-texts > div { display: flex; flex-direction: column; min-height: 0; }
+.te-texts h2 { text-transform: none; letter-spacing: 0; }
+.te-texts textarea { flex: 1; min-height: 60px; font: 12px/1.45 var(--mono); padding: 8px 10px; resize: none; white-space: pre; }
+
+/* Fonts: a family's sample in the theme's font and in Bitwig's */
+.te-sample { margin-top: 10px; }
+.te-sample-of { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+.te-sample-text { background: #1b1b1b; border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; color: #d0d0d0; overflow: hidden; }
+.te-sample-text > div { white-space: pre; line-height: 1.35; }
+
+/* Icons: Bitwig's files of a folder as tiles, the theme's in place of those it replaces */
+#te-folder-picker { white-space: nowrap; }
+.ic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; font-family: var(--chrome); }
+.ic-tile { padding: 8px 4px 6px; border: 1px solid transparent; border-radius: 6px; text-align: center; cursor: pointer; min-width: 0; }
+.ic-tile:hover { background: var(--panel2); }
+.ic-tile.on { background: var(--teal-sel); border-color: var(--teal); }
+.ic-tile.image { grid-column: span 2; }
+.ic-box { height: 44px; margin: 0 auto 6px; display: flex; align-items: center; justify-content: center; }
+.ic-box img { max-width: 72px; max-height: 40px; min-width: 20px; min-height: 20px; object-fit: contain; }
+.ic-box img.missing { visibility: hidden; }
+.ic-tile.image .ic-box { height: 84px; }
+.ic-tile.image .ic-box img { max-width: 150px; max-height: 80px; }
+.ic-name { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ic-name .on-mark { margin: 0 4px 0 0; display: inline-block; vertical-align: middle; }
+.ic-tile.on .ic-name { color: var(--text); }
+.ic-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; text-align: center; }
+.ic-box.big { height: 96px; background: #1b1b1b; border: 1px solid var(--line); border-radius: 4px; }
+.ic-box.big img { max-width: 90%; max-height: 80px; min-width: 48px; min-height: 48px; }
+.ic-size { font-size: 11px; color: var(--muted); min-height: 14px; }
+
+/* the Inspector */
+.te-still { min-width: 0; overflow-wrap: anywhere; }
+.te-mono, .te-path { font-family: var(--mono); font-size: 11px; }
+.te-val { min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.field .ctl > input.te-num { flex: 0 0 64px; width: 64px; }
+.field .ctl > input[type=range] { flex: 1; min-width: 0; }
+.on-swatch.te-big { width: 26px; height: 20px; }
+.te-after { margin: 8px 0 0; }
+.te-inline { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.te-corners { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; width: 100%; }
+.te-warn, .help.te-warn { color: var(--warning); }
+dialog .field { margin: 6px 0; }
+dialog input[type=text], dialog select { width: 100%; }
+
+/* "Also in this area" */
+.te-also { display: flex; flex-wrap: wrap; gap: 4px; }
+.te-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 1px 3px; font-size: 11px; }
+.te-chip .on-swatch { width: 12px; height: 12px; }
+
+/* the Help page (help.js) */
+.te-more { color: var(--accent); }
+dialog.te-help { width: min(860px, calc(100vw - 24px)); }
+.te-help .ew-body { display: flex; gap: 20px; overflow: hidden; height: min(640px, calc(100vh - 140px)); }
+.te-help nav { flex: 0 0 190px; overflow-y: auto; display: flex; flex-direction: column; }
+.te-help nav h3 { margin: 10px 0 4px; }
+.te-help nav h3:first-child { margin-top: 0; }
+.te-help nav button { flex: none; text-align: left; background: none; border: 0; border-radius: 4px; padding: 4px 8px; white-space: normal; }
+.te-help nav button:hover { background: var(--panel2); }
+.te-help nav button.on { background: var(--teal-sel); }
+.te-help article { flex: 1; min-width: 0; overflow-y: auto; padding-right: 10px; line-height: 1.5; outline: none; }
+.te-help section { padding: 12px 0 14px; margin: 0; }
+.te-help section:first-child { border: 0; padding-top: 0; }
+.te-help section h3 { font-size: 15px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0 0 6px; }
+.te-help h4 { margin: 10px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.te-help p { margin: 2px 0 6px; }
+.te-help ul { margin: 4px 0 6px; padding-left: 18px; }
+.te-help code { font-family: var(--mono); font-size: 11px; }
+
+/* the diagrams of what the picture can't show (help.js) */
+.ig-pair { display: flex; gap: 12px; flex-wrap: wrap; margin: 8px 0 2px; }
+.ig-pair figure { margin: 0; }
+.ig-pair figcaption { font-size: 11px; color: var(--muted); margin-top: 4px; text-align: center; }
+.ig-fig { background: #1b1b1d; border: 1px solid var(--line); border-radius: 4px; padding: 8px; }
+.ig-shape { display: block; width: 110px; height: 50px; background: #2e2e33; border: 1px solid #77777f; box-sizing: border-box; }
+.ig-orow { display: flex; gap: 5px; }
+.ig-obtn { width: 28px; height: 16px; border-radius: 3px; background: #4a4a50; border: 1px solid #9a9aa2; box-sizing: border-box; }
+.ig-obtn.ig-off { border-color: transparent; }

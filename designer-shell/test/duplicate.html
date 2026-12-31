@@ -1,0 +1,128 @@
+<!doctype html>
+<!--
+  Duplicate on a canvas (round 26, as the Grid editor's): the copy is made right after the original and placed below it
+  first (the shared core's C.clearSpot with opts.below): directly below where free; else what stands below it in its
+  cell moves down (its row grows) unless the row is pinned; else the first free place below, then anywhere free; the
+  canvas and its columns grow downwards, never across, and nothing is refused or overlaps. Drives
+  the real builder in a frame with its own fixture layout and sheet; the builder's saved state is put back afterwards.
+
+  Laid out as the Editor Server serves it: designer-shell/{builder,test} next to plugin-panels-framework/builder and editor-server-framework/core.
+  Result: the page title, DUPLICATE_TEST_PASS or DUPLICATE_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Duplicate test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name) => ({ index, id: "PID" + index, name, value: 0.5, text: "One", steps: 3, step_names: ["One", "Two", "Three"], min_text: "One", max_text: "Three" });
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1,
+    plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: ["A", "B", "C", "D", "E", "F"].map((n, i) => param(i + 1, n)) };
+  const fixture = (canvas) => ({ match: { vendor: "Test", name: "Fixture" }, name: "Duplicate fixture", padding: 0, title: false,
+    columns: [{ items: [{ canvas, width: 250, height: 180 }] }] });
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const load = async (f) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "duplicate-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = (new URLSearchParams(location.search).get("builder") || "../builder/index.html") + "?" + Date.now();
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+  };
+
+  try {
+    await load(fixture([{ dropdown: "A", width: 240, x: 4, y: 9 }]));
+    let W = frame.contentWindow, D = W.document;
+    const items = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0].canvas;
+    const toasts = [];
+    const watch = () => new W.MutationObserver(() => D.querySelectorAll("[class*=toast], #toast").forEach((e) => { const t = e.innerText.trim(); if (t && !toasts.includes(t)) toasts.push(t); }))
+      .observe(D.body, { subtree: true, childList: true, characterData: true });
+    watch();
+    const node = (i) => [...D.querySelectorAll(".pv-placed")].find((n) => n.dataset.path === JSON.stringify(["columns", 0, "items", 0, "canvas", i]));
+    const select = async (i) => { node(i).dispatchEvent(new W.PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 })); node(i).dispatchEvent(new W.PointerEvent("pointerup", { bubbles: true, button: 0 })); await wait(); };
+    const lastToasts = [];
+    const dup = async (i) => { lastToasts.push(...toasts); toasts.length = 0; await select(i); const b = [...D.querySelectorAll("button")].find((x) => x.textContent.trim() === "Duplicate"); b.click(); await wait(600); };
+    const rects = () => [...D.querySelectorAll(".pv-placed")].map((n) => { const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+    const overlap = () => { const rs = rects(); return rs.some((a, i) => rs.some((b, j) => i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h)); };
+
+    const size = () => (({ width, height }) => [width, height])(JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0]);
+    const fine = () => !overlap() && !toasts.some((t) => /in the way|Can't/.test(t));
+    // a canvas-wide item: the copy directly below it, the canvas no wider (r25 put it beside: 250 -> 492 wide)
+    const w0 = size()[0];
+    await dup(0);
+    let it = items();
+    check(it.length === 2 && it[1].dropdown === "A" && it[1].x === it[0].x && it[1].y > it[0].y && size()[0] === w0 && fine(),
+      "a canvas-wide item duplicated: the copy right after it and directly below it; the canvas no wider", JSON.stringify({ it: it.map((x) => [x.x, x.y]), toasts, canvas: size(), w0 }));
+    // again: a column of copies, while the canvas's height holds them
+    for (let k = 0; k < 2; k++) await dup(items().length - 1);
+    it = items();
+    check(it.length === 4 && it.every((x) => x.x === 4) && it.every((x, k) => !k || x.y > it[k - 1].y) && size()[0] === w0 && fine(),
+      "twice more: four stacked below each other, the canvas no wider, none overlapping or refused", JSON.stringify({ ys: it.map((x) => x.y), toasts, canvas: size() }));
+    // until its height is full: then beside it (the canvas fits its columns, so it widens: the last resort), or refused saying there is no room; never 'in the way'
+    for (let k = 0; k < 3; k++) await dup(items().length - 1);
+    it = items();
+    { const wide = it.some((x) => x.x > 4), said = toasts.concat(lastToasts).some((t) => /Can't duplicate: there's no free place/.test(t));
+      check(!overlap() && !toasts.concat(lastToasts).some((t) => /in the way/.test(t)) && (wide || said),
+        "a full canvas: the next copy goes beside (the canvas widens) or is refused saying there's no free place; nothing overlaps, never 'in the way'", JSON.stringify({ it: it.map((x) => [x.x, x.y]), toasts: lastToasts, canvas: size() })); }
+    // a canvas of two columns: the copy stays in its column, below the original; the other column doesn't move
+    const two = (canvas, sections) => ({ match: { vendor: "Test", name: "Fixture" }, name: "Duplicate fixture", padding: 0, title: false, columns: [{ items: [{ canvas, width: 250, height: 180, sections }] }] });
+    await load(two([{ dropdown: "A", width: 110, x: 4, y: 9, section: "c1r1" }, { dropdown: "B", width: 110, x: 130, y: 9, section: "c2r1" }], { columns: [{ rows: [1] }, { rows: [1] }] }));
+    W = frame.contentWindow; D = W.document; watch();
+    const bx = items()[1].x, w2 = size()[0];
+    await dup(0);
+    it = items();
+    check(it.length === 3 && it[1].dropdown === "A" && it[1].section === "c1r1" && it[1].x === it[0].x && it[1].y > it[0].y && it[2].x === bx && size()[0] === w2 && fine(),
+      "two columns: the copy after the original in its column, directly below it; the other column and the canvas width stay", JSON.stringify({ it: it.map((x) => [x.dropdown, x.x, x.y, x.section]), toasts, canvas: size() }));
+    // something directly below it in its column: that moves down (the row grows), the copy goes between them
+    await load(two([{ dropdown: "A", width: 110, x: 4, y: 9, section: "c1r1" }, { dropdown: "C", width: 110, x: 4, y: 48, section: "c1r1" }, { dropdown: "B", width: 110, x: 130, y: 9, section: "c2r1" }], { columns: [{ rows: [1] }, { rows: [1] }] }));
+    W = frame.contentWindow; D = W.document; watch();
+    let w3 = size()[0];
+    await dup(0);
+    it = items();
+    { const a = it[0], copy = it[1], c = it.find((x) => x.dropdown === "C");
+      check(it.length === 4 && copy.dropdown === "A" && copy.x === a.x && copy.y > a.y && c.y > copy.y && c.section === "c1r1" && size()[0] === w3 && fine(),
+        "a column with an item below the original: the copy goes directly below it, the item below moves down", JSON.stringify({ it: it.map((x) => [x.dropdown, x.x, x.y, x.section]), toasts, canvas: size() })); }
+    // bands: the copy stays in its band, below the original; the band below keeps its item
+    await load(two([{ dropdown: "A", width: 110, x: 4, y: 9, section: "c1r1" }, { dropdown: "E", width: 110, x: 4, y: 110, section: "b2c1r1" }],
+      { bands: [{ columns: [{ rows: [1] }] }, { columns: [{ rows: [1] }] }] }));
+    W = frame.contentWindow; D = W.document; watch();
+    w3 = size()[0];
+    await dup(0);
+    it = items();
+    { const copy = it[1], e = it.find((x) => x.dropdown === "E");
+      check(it.length === 3 && copy.dropdown === "A" && copy.section === "c1r1" && copy.x === it[0].x && copy.y > it[0].y && e.section === "b2c1r1" && e.y > copy.y && size()[0] === w3 && fine(),
+        "two bands: the copy in band 1 below the original; band 2 keeps its item, below the copy; no wider", JSON.stringify({ it: it.map((x) => [x.dropdown, x.x, x.y, x.section]), toasts, canvas: size() })); }
+    // a pinned row with no room below the original: the copy goes to a free place in it (or below the rest), never across or over
+    await load(two([{ dropdown: "A", width: 54, x: 4, y: 9, section: "c1r1" }, { dropdown: "C", width: 54, x: 4, y: 48, section: "c1r1" }, { dropdown: "B", width: 110, x: 130, y: 9, section: "c2r1" }],
+      { columns: [{ rows: [1], pins: [90] }, { rows: [1] }] }));
+    W = frame.contentWindow; D = W.document; watch();
+    w3 = size()[0];
+    await dup(0);
+    it = items();
+    { const copy = it[1];
+      check(!overlap() && !toasts.some((t) => /in the way/.test(t)) && (it.length === 4 ? copy.dropdown === "A" && copy.section === "c1r1" : toasts.some((t) => /Can't duplicate: there's no free place/.test(t))),
+        "a pinned row with no room below: the copy goes to a free place in its column (beside, the column widening, as the last resort), or is refused saying so; nothing overlaps", JSON.stringify({ it: it.map((x) => [x.dropdown, x.x, x.y, x.section]), toasts, canvas: size() })); }
+  } catch (e) {
+    check(false, "the test ran", e.stack || e.message);
+  } finally {
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  document.title = failed ? "DUPLICATE_TEST_FAIL" : "DUPLICATE_TEST_PASS";
+  out.textContent = lines.join("\n") + "\n\n" + document.title;
+})();
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
     "id": "side-browser-enter-selected-device",
     "name": "Browser (side): Enter Inserts Selected Result",
     "area": "Browser (side)",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "shaboogen",
     "description": "Allows you to use Enter to load results from the side browser",
     "documentation": "readme"

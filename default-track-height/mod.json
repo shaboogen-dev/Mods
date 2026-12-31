@@ -4,7 +4,7 @@
     "id": "default-track-height",
     "name": "Arranger: Default Track Height",
     "area": "Arranger",
-    "version": "0.1.0-dev.1",
+    "version": "1.0.0",
     "author": "shaboogen",
     "description": "Sets the height new tracks and group tracks start at in the Arranger, with an action that sets every track to it",
     "documentation": "readme"
@@ -16,7 +16,7 @@
   },
   "helper": {
     "jar": "helper.jar",
-    "class": "com.bitwig.mods.defaulttrackheight.DefaultTrackHeight"
+    "class": "patchbay.mods.default_track_height.DefaultTrackHeight"
   },
   "requires": [
     { "id": "preferences-composition-framework", "min_version": "0.3.0-dev.7" },

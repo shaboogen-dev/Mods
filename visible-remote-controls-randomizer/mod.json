@@ -4,7 +4,7 @@
     "id": "visible-remote-controls-randomizer",
     "name": "Device: Randomise Remote Controls",
     "area": "Device",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "author": "shaboogen",
     "description": "Randomises the Remote Controls a device shows",
     "documentation": "readme"

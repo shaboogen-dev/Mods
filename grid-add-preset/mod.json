@@ -1,0 +1,31 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "grid-add-preset",
+    "name": "Grid: Preset Actions",
+    "area": "Grid",
+    "version": "1.0.0",
+    "author": "shaboogen",
+    "description": "Adds a Grid preset's patch to the Grid that's open, from the preset's right-click menu in the browser, as one Undo step",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.4",
+    "platform": "windows",
+    "architecture": "x64"
+  },
+  "resources": {
+    "readme": { "kind": "file", "path": "README.md", "media_type": "text/markdown" }
+  },
+  "requires": [
+    { "id": "action-menu-composition-framework", "min_version": "0.10.0-dev.1" }
+  ],
+  "registrations": [
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    }
+  ]
+}

@@ -4,7 +4,7 @@
     "id": "plugin-undo",
     "name": "Device: VST / CLAP Plugin Undo Toggle",
     "area": "Device",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "author": "shaboogen",
     "description": "Adds a setting to turn off undo on VST / CLAP plugins",
     "documentation": "readme"

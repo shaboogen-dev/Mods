@@ -4,7 +4,7 @@
     "id": "pitch-expression-pointer",
     "name": "Piano Roll: Pitch Expression Pointer",
     "area": "Piano Roll",
-    "version": "0.1.0-dev.9",
+    "version": "1.0.0",
     "author": "shaboogen",
     "description": "With Alt held, the pointer tool adds, moves and bends pitch expression points on notes with Bitwig's own gestures, without switching to the pitch expression mode",
     "documentation": "readme"
@@ -16,5 +16,13 @@
   },
   "resources": {
     "readme": { "kind": "file", "path": "README.md", "media_type": "text/markdown" }
-  }
+  },
+  "common": { "jar": "common.jar" },
+  "parts": [
+    {
+      "id": "bitwig-6.2",
+      "bitwig_versions": { "from": "6.2" },
+      "built_against": { "bitwig_version": "6.2-b1", "platform": "windows", "architecture": "x64" }
+    }
+  ]
 }

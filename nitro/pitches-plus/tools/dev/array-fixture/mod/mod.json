@@ -1,0 +1,36 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "test-array-fixture",
+    "name": "Test: Data Array Buttons",
+    "area": "Test",
+    "version": "0.2.0-dev.1",
+    "author": "shaboogen",
+    "description": "Test only, never released: data array buttons for Pitches+ Array Test and Array Oversize Test, and theme colour swatches and a wavetable browse button"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.4",
+    "platform": "windows",
+    "architecture": "x64"
+  },
+  "targets": {},
+  "hooks": [],
+  "opens": [],
+  "requires": [
+    {
+      "id": "custom-device-registrar",
+      "min_version": "1.9.0-dev.8"
+    }
+  ],
+  "registrations": [
+    {
+      "id": "panel-items",
+      "consumer": "custom-device-registrar",
+      "descriptor": "panel-items.json",
+      "jar": "helper.jar"
+    }
+  ],
+  "loader": {
+    "min_version": "0.36.0-dev.17"
+  }
+}

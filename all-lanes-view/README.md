@@ -1,66 +1,62 @@
 # Device: All Lanes View
 
-For Bitwig 6.1.4 (Windows x64); built to run on Bitwig 6.0 to 6.1.4 on Windows, macOS and Linux. Needs no other mod.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: all-lanes-view
+>
+> **Prerequisites**: None
 
-Shows every lane of a multi-chain container at once: one row per lane, each with the lane's name and its full device chain, on the device panel's black background.
+## What does this do?
 
-## Which devices
+Devices such as FX Layer, Multiband FX-3 and Drum Machine hold several device chains, but the device panel only shows you one of them at a time.
 
-- FX: FX Layer, FX Selector, Multiband FX-2, Multiband FX-3, Mid-Side Split, Stereo Split and XY FX.
-- Custom FX: Polarity Multiband FX-4, loaded through Custom Nitro Registration.
-- Spectral: Freq Split, Loud Split, Transient Split and Harmonic Split.
-- Instruments: Drum Machine, Instrument Layer, Instrument Selector and XY Instrument.
-- Note FX: Note FX Layer and Note FX Selector.
+**Device: All Lanes View** shows them all at once, in an expanded view like The Grid's. Each lane has a row of its own with its name and its full device chain.
 
-Every other device, Reverb and other devices with FX slots included, works as in Bitwig.
+## How do you use it?
 
-What a row is depends on the device:
+Open the view in one of two ways:
+
+* Click the expanded view button in the device's header. It is the same button that The Grid has, and it is lit while the view is open.
+* Select the device and use Bitwig's own shortcut, **Toggle Expanded Device View of Selected Device**, which you can find in **Settings > Shortcuts**.
+
+Do the same again to close it.
+
+In the view, you work with devices as you do in the device panel. You can edit parameters, add devices with **+**, drag devices and open nested chains. Lanes you add, remove, rename or reorder in the device change in the view straight away.
+
+### Docked or in its own window
+
+* Opened from the device panel, the view docks where Bitwig docks The Grid's expanded view.
+* Click the undock button in its header to move it to its own window, and the dock button in that window to move it back. Your choice is remembered, and applies to every device.
+* Hold **Shift** as you open the view to get the opposite of the remembered choice.
+
+### Which devices does it work with?
 
 | Device | Rows |
 |---|---|
-| FX, Instrument and Note FX Layer; FX, Instrument and Note FX Selector | One per layer or selector lane, with the lane's name and colour |
+| FX Layer, FX Selector, Instrument Layer, Instrument Selector, Note FX Layer, Note FX Selector | One for each layer |
+| Drum Machine | One for each pad that has a device chain |
 | Multiband FX-2 | Low, High |
 | Multiband FX-3 | Low, Mid, High |
-| Polarity Multiband FX-4 | Low, Low Mid, High Mid, High |
-| Drum Machine | One per pad with a device chain, in the pad list's order |
 | Mid-Side Split | Mid, Side |
 | Stereo Split | Left, Right |
-| XY FX | The four corners A, B, C, D, then Post FX |
+| XY FX | A, B, C, D, Post FX |
 | XY Instrument | Pre, A, B, C, D, Post |
 | Freq Split | Pre FX, 1, 2, 3, 4, Post FX |
 | Loud Split | Pre, Low, Mid, High, Post |
 | Transient Split | Pre, Transient, Harmonic, Post |
 | Harmonic Split | Pre, Harmonics A, Harmonics B, Nons, Post |
+| Polarity Multiband FX-4 | Low, Low Mid, High Mid, High |
 
-On every device with fixed chains the rule is the same: Pre first, the bands, Post last. Rows show the name Bitwig gives each chain. The FX chain of Instrument Layer and Instrument Selector isn't shown: it stays in the device panel.
+Polarity Multiband FX-4 isn't one of Bitwig's devices. You need to have it already, and **Framework: Nitro Devices** to load it.
 
-## Opening it
+## Things to note
 
-- **The expanded-view button** in the device's header (the same button The Grid and other devices with an expanded view have). It is lit while the view is open; click it again to close the view.
-- **Toggle Expanded Device View of Selected Device** (Settings > Shortcuts), with the container selected. Pressed again, or while the view has focus, it closes the view.
-
-## Docked or in its own window
-
-The view behaves like The Grid's expanded view:
-
-- Opened from the device panel, it docks in the main window where Bitwig docks expanded device views.
-- The **undock** button in its header moves it into its own window; that window's **dock** button moves it back. The choice is remembered for the next time it opens, for every device.
-- Holding **Shift** while opening it does the opposite of the remembered choice.
-- Opened by the shortcut from anywhere other than the device panel, it opens in its own window, as Bitwig's expanded views do.
-
-The window's size and place are remembered too.
-
-## In the view
-
-- Each row starts with a narrow header, drawn like a device's header: the lane's name, reading bottom to top, under a bar in the lane's colour. **Solo** and **Mute** stay in the device itself.
-- Next to it is the lane's device chain, as the device panel shows it and at the device panel's height: edit parameters, add devices with **+**, drag devices, open nested chains.
-- A line separates the rows.
-- The rows follow the container: lanes added, removed, renamed or reordered show up at once. Bands, sides and corners are fixed.
-- The view keeps the size of the place it is shown in, docked or in its own window, also when the device has no lanes, and scrolls with Bitwig's scroll bars: up and down when the rows don't fit, sideways when a row is wider than the view.
-- The view stays open when you select another track. It closes when the container is deleted.
-
-The lane, band or side selected in the device still shows in the device panel as well.
-
-## What is kept
-
-Nothing is saved into the project, so the project opens unchanged without the mod. The docked or floating choice and the window's size and place are kept in the mod's settings.
+* Every other device works as it does in Bitwig. This includes devices that only have an FX slot, such as Reverb.
+* **Solo** and **Mute** aren't in the rows. Use them in the device itself.
+* The FX chain of Instrument Layer and Instrument Selector isn't shown. It stays in the device panel.
+* The view stays open when you select another track. It closes if you delete the device.
+* If you use the shortcut while you are somewhere other than the device panel, the view opens in its own window.
+* The size and position of the window are remembered.
+* There are no settings, and nothing is saved in your project.

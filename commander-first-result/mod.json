@@ -4,7 +4,7 @@
     "id": "commander-first-result",
     "name": "Commander: Enter Selects First Result",
     "area": "Commander",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "author": "shaboogen",
     "description": "Enter runs the first result of a Commander search",
     "documentation": "readme"

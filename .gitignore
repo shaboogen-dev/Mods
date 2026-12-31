@@ -14,6 +14,10 @@
 *.sqlite
 *.sqlite-*
 
+# Nitro packages: their releases (the generated files) and check outputs
+/nitro/*/releases/
+/nitro/*/build/
+
 # mod dev folders: trial copies and javap dumps of Bitwig code; their source moves to src/ during cleanup
 /*/dev/
 

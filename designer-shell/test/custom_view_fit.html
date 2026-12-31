@@ -1,0 +1,122 @@
+<!doctype html>
+<!--
+  Custom views fit where they are added: a new view is written with its own size (the one the sheet's custom_views
+  gives: a default, not a minimum). On a page fitted to its columns the column widens for it, empty or beside controls
+  already there; on a page of a fixed width it goes under the controls when it doesn't fit beside them, and is made as
+  wide as its section when it is wider; never refused, never past the page's edge, overlapping nothing. Afterwards it
+  can be resized in the inspector, and the preview follows. Drives the real builder in a frame with its own fixtures;
+  the builder's saved state is put back afterwards.
+
+  Laid out and opened as outline_drag.html. Result: the page title, CUSTOM_VIEW_FIT_TEST_PASS or
+  CUSTOM_VIEW_FIT_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Custom view fit test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name) => ({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" });
+  // a view wider than an empty page's column (the user's case: 140 wide)
+  const VIEW = { kind: "test-levels-roles", label: "Test: levels and roles", mod: "custom-view-test", width: 140, height: 70, levels: ["input", "output"],
+    roles: [{ name: "Amount", hint: "continuous" }, { name: "Switch", hint: "toggle" }] };
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "Mix"), param(2, "Drive"), param(3, "Tone")], custom_views: [VIEW] };
+  const knobs = () => [{ knob: "Mix", size: 34, width: 54, x: 4, y: 4 }, { knob: "Drive", size: 34, width: 54, x: 62, y: 4 }, { knob: "Tone", size: 34, width: 54, x: 120, y: 4 }];
+  const layoutOf = (canvas, width, extra) => Object.assign({ match: { vendor: "Test", name: "Fixture" }, name: "Custom view fit fixture", padding: 0 },
+    width ? { width } : {}, { columns: [{ items: [Object.assign({ canvas, width: width || 324, height: 120 }, extra || {})] }] });
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  let W, D;
+  const load = async (f) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "custom-view-fit.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+    W = frame.contentWindow; D = W.document;
+  };
+  const page = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0];
+  const view = () => page().canvas.find((x) => "view" in x);
+  const toast = () => { const t = D.getElementById("toast"); return t && !t.hidden ? t.textContent : ""; };
+  const problems = () => [...D.querySelectorAll("#problems li")].map((l) => l.innerText.replace(/\s+/g, " "));
+  const pick = (t) => { const r = [...D.querySelectorAll(".picker-row")].find((e) => e.querySelector(".pt") && e.querySelector(".pt").textContent.trim() === t); if (!r) throw new Error("no " + t + " in the list"); r.dispatchEvent(new W.MouseEvent("mousedown", { bubbles: true, cancelable: true })); };
+  const addView = async () => {
+    const menu = [...D.querySelectorAll(".palette button")].find((b) => /^Custom view/.test(b.textContent.trim()));
+    menu.click(); await wait(200);
+    pick(VIEW.label); await wait(500);
+  };
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + 40 && b.y < a.y + (a.height || 40);
+  const placed = (what, wantWidth) => {
+    const v = view(), p = page();
+    check(!toast(), `${what}: adding the view isn't refused`, toast());
+    if (!v) return check(false, `${what}: the view is on the page`, JSON.stringify(p.canvas));
+    check(v.width === wantWidth && v.height === 70, `${what}: it is written with its size (${wantWidth} × 70)`, `${v.width} × ${v.height}`);
+    check(v.x >= 0 && v.x + v.width <= p.width && v.y + v.height <= p.height, `${what}: it is inside the page`, `x ${v.x}, w ${v.width}, page ${p.width} × ${p.height}`);
+    const hit = p.canvas.filter((x) => "knob" in x && overlaps(v, x)).map((x) => x.knob);
+    check(!hit.length, `${what}: it overlaps none of the controls`, hit.join(", "));
+    check(!problems().some((t) => /wider|taller|too narrow|overlaps/.test(t)), `${what}: no size or overlap warnings`, problems().join(" | "));
+  };
+
+  try {
+    // an empty page fitted to its columns (the user's case): the column widens for it
+    await load(layoutOf([]));
+    await addView();
+    placed("empty fitted page", 140);
+
+    // a fitted page holding a few controls: beside them, the column widens
+    await load(layoutOf(knobs()));
+    await addView();
+    placed("fitted page with controls", 140);
+    check(view() && view().x >= 174, "fitted page with controls: it goes after the controls", view() && "x " + view().x);
+
+    // a page of a fixed width, with room under the controls: it goes under them
+    await load(layoutOf(knobs(), 200));
+    await addView();
+    placed("fixed 200-wide page with controls", 140);
+
+    // a fixed page narrower than the view: as wide as its section
+    await load(layoutOf(knobs().slice(0, 1), 100, { height: 160 })); // one knob: three don't fit 100 wide
+    await addView();
+    placed("fixed 100-wide page", 92);
+
+    // resizing afterwards: its size is a default, not a minimum
+    await load(layoutOf(knobs()));
+    await addView();
+    const field = (re) => [...D.querySelectorAll("#inspector .field")].find((x) => re.test(x.querySelector("label") ? x.querySelector("label").innerText : x.innerText));
+    const setNum = async (re, v) => {
+      const inp = field(re).querySelector("input");
+      inp.focus(); inp.value = String(v); inp.dispatchEvent(new W.Event("input", { bubbles: true }));
+      inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); inp.blur(); await wait();
+    };
+    check(!!field(/^width/) && !!field(/^height/), "the inspector has the view's width and height");
+    await setNum(/^width/, 60);
+    await setNum(/^height/, 40);
+    check(view().width === 60 && view().height === 40, "it can be made smaller than its declared size", `${view().width} × ${view().height}`);
+    const box = [...D.querySelectorAll(".pv-empty")].find((n) => /Test: levels and roles/.test(n.textContent));
+    check(!!box && box.style.width === "60px" && box.style.height === "40px", "the preview follows the new size", box ? box.style.width + " × " + box.style.height : "none");
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "CUSTOM_VIEW_FIT_TEST_FAIL" : "CUSTOM_VIEW_FIT_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

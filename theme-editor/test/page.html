@@ -1,0 +1,289 @@
+<!doctype html>
+<!--
+  Offline test of Designer: Themes' page on the shared editor core, with Bitwig's routes mocked: the menu bar (one row
+  at any width, the theme's name the chooser), the left pane (its tabs, groups, search and dots), the View chooser and
+  the zoom over the picture, messages and problems in the drawer, Text, the Inspector on each tab, Undo, and what is
+  sent to Bitwig. Serve it as file_menu.html is; its title ends PAGE_TEST_PASS or PAGE_TEST_FAIL.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Designer: Themes, page</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 800px; border: 0; }</style></head>
+<body><pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail !== undefined ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 200));
+  const done = () => { document.title = "PAGE_TEST_" + (failed ? "FAIL" : "PASS"); out.textContent = lines.join("\n") + "\n" + document.title; };
+
+  // Bitwig, as the mod answers: two themes with colours, one without, B read-only
+  const files = { A: "Grey 1: #111111\nOdd Name: #010203\n", B: "Grey 1: #222222\n" }, info = { active: "A", folders: ["C:/themes"], interface_options: "theme", entry_points: { preview: true, contrast: true, colours: true }, themes: [{ name: "A", bte: true }, { name: "B", bte: true }, { name: "Font only", bte: false }] };
+  const bitwigContrast = [["midtones", "Midtones", "number", 50], ["black_level", "Black level", "number", 50], ["timeline_background", "Timeline Background", "number", 100], ["beat_grid_colour", "Beat Grid Color", "colour", "white"], ["beat_grid_lines", "Beat Grid Lines", "number", 100]];
+  const asked = [];
+  const reply = (j) => new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+  const mock = async (url, o) => {
+    const u = String(url), body = o && o.body ? JSON.parse(o.body) : {};
+    const m = /api\/([a-z-]+)(?:\?name=(.*))?/.exec(u);
+    if (!m) return new Response("", { status: 404 });
+    if (m[1] !== "heartbeat") asked.push([m[1], body]);
+    if (m[1] === "state") return reply(info);
+    if (m[1] === "contrast") return reply({ contrast: bitwigContrast.map(([key, label, type, now]) => ({ key, label, type, now, min: 0, max: 100, default: type === "colour" ? "black" : 50 })) });
+    if (m[1] === "colours") return reply({ colours: { "Grey 1": "#000000", "Grey 2": "#262626", "Grey 3": "#323232", "Grey 4": "#3D3D3D", "Window background": "#101010", "Panel Red": "#FF0000", "White": "#FFFFFF" } });
+    if (m[1] === "theme") { const n = decodeURIComponent(m[2]); return reply({ name: n, bte: files[n], interface: "radius.scale = 1.5\n", contrast: "", bte_path: n + ".bte", lone: false, writable: n !== "B" }); }
+    if (m[1] === "choose") { info.active = body.name; return reply({ ok: true }); }
+    if (m[1] === "create") { files[body.name] = body.bte; info.themes.push({ name: body.name, bte: true }); info.active = body.name; return reply({ folder: "C:/themes/" + body.name, chosen: true }); }
+    if (m[1] === "save") { files[body.name] = body.bte; return reply({ applied: true }); }
+    return reply({ ok: true });
+  };
+  const frame = document.createElement("iframe"), says = [];
+  let answer = true;
+  document.body.append(frame);
+  frame.src = new URLSearchParams(location.search).get("editor") || "../editor/index.html";
+  // the page's own window, as soon as it is there: before its scripts ask for anything
+  const first = frame.contentWindow, hook = setInterval(() => { const w = frame.contentWindow; try { if (w.location.href !== "about:blank" && w.fetch !== mock) { w.fetch = mock; } } catch (e) { } }, 1);
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  clearInterval(hook);
+  await wait(2000);
+  const W = frame.contentWindow, D = W.document, $ = (id) => D.getElementById(id);
+  // each question answered as it opens: its action, or Cancel when answer is false
+  new W.MutationObserver(() => { const d = D.querySelector("dialog.ed-ask[open]"); if (d && !d.said) { d.said = true; says.push(d.querySelector("p").textContent); d.querySelectorAll(".buttons button")[answer ? 0 : 1].click(); } }).observe(D.body, { childList: true });
+  const ed = W.EditorCore.current;
+  try {
+    const rows = () => [...D.querySelectorAll("#outline .on-row")], text = (r) => r.querySelector(".name").textContent;
+    const row = (t) => rows().find((r) => text(r) === t), names = () => rows().map(text);
+    const tab = async (t) => { [...D.querySelectorAll(".side-tabs button")].find((b) => b.textContent === t).click(); await wait(60); };
+    const set = (i, v, commit) => { i.value = v; i.dispatchEvent(new W.Event("input", { bubbles: true })); if (commit !== false) i.dispatchEvent(new W.Event("change", { bubbles: true })); };
+    const field = (label) => [...D.querySelectorAll("#inspector .field")].find((f) => f.querySelector("label").textContent === label);
+    const button = (t) => [...D.querySelectorAll("#inspector button")].find((b) => b.textContent === t);
+    const sent = (k) => asked.filter((a) => a[0] === "preview" && a[1][k] !== undefined).map((a) => a[1][k]);
+
+    // the menu bar
+    check(!!D.querySelector(".top .logo") && D.querySelector(".brand-name").textContent === "Designer: Themes" && $("doc-name").textContent.startsWith("A"), "the logo, the designer's name, and the theme's as the chooser");
+    for (const w of [1500, 1100, 960, 800, 640]) {
+      frame.style.width = w + "px"; await wait(150);
+      const top = D.querySelector(".top"), off = [...top.querySelectorAll("button, select")].filter((b) => b.offsetWidth && b.getBoundingClientRect().right > w);
+      check(top.offsetHeight <= 49 && top.scrollWidth <= top.clientWidth + 1 && !off.length && $("b-save").getBoundingClientRect().right < $("b-messages").getBoundingClientRect().left, `${w} px: the bar is one row, nothing past its end`, top.offsetHeight + " high");
+      const s = $("stage"), p = D.querySelector(".pc-stage");
+      check(p.offsetWidth <= s.clientWidth && s.scrollWidth <= s.clientWidth + 1, `${w} px: the picture fits the canvas`, p.offsetWidth + " of " + s.clientWidth);
+    }
+    $("b-left-open").click(); await wait(100);
+    check(D.querySelector(".center").offsetWidth > 250 && $("left").classList.contains("over"), "narrow: the left pane opens over the canvas, which keeps its width", D.querySelector(".center").offsetWidth);
+    frame.style.width = "1500px"; await wait(200);
+
+    // the left pane
+    const tabs = [...D.querySelectorAll(".side-tabs button")], row0 = D.querySelector(".side-tabs");
+    check(tabs.map((b) => b.textContent).join() === "Colours,Interface,Contrast,Fonts,Icons" && new Set(tabs.map((b) => b.offsetTop)).size === 1, "five tabs, on one row");
+    const more = tabs[1].cloneNode(true); more.firstChild.textContent = "Quick";
+    const fits = () => [...row0.children].every((b) => b.offsetTop === row0.children[0].offsetTop && b.firstChild.scrollWidth <= b.firstChild.clientWidth) && row0.scrollWidth <= row0.clientWidth;
+    check(fits(), "their names whole", $("left").offsetWidth + " px");
+    row0.prepend(more); await wait(60);
+    check(fits(), "and there is room for a sixth in front of them", [...row0.children].map((b) => b.offsetWidth).join("+") + " in " + row0.clientWidth);
+    more.remove();
+    check(text(rows()[0]) === "A" && rows()[0].classList.contains("sel") && text(rows()[rows().length - 1]) === "Text", "the theme first, Text last");
+    check(row("Patchbay keys") && row("Bitwig's colours") && row("Not Bitwig's") && !!row("Odd Name"), "the colours in their groups");
+    check(!!row("Grey 1").querySelector(".on-mark.set") && !row("White").querySelector(".on-mark") && row("White").classList.contains("dim"), "a colour the theme sets has a dot; one it doesn't is muted");
+    const all = rows().length;
+    row("Bitwig's colours").click(); await wait(60);
+    check(!row("White") && rows().length === all - 7, "a group folds", all - rows().length);
+    set($("outline-filter"), "white"); await wait(60);
+    check(!!row("White") && !row("Grey 1"), "searching opens it again", names().join());
+    set($("outline-filter"), ""); await wait(60); row("Bitwig's colours").click(); await wait(60);
+    $("outline-which").value = "set"; $("outline-which").dispatchEvent(new W.Event("change")); await wait(60);
+    check(names().join() === "A,Bitwig's colours,Grey 1,Not Bitwig's,Odd Name,Text", "narrowed to what the theme sets", names().join());
+    $("outline-which").value = "all"; $("outline-which").dispatchEvent(new W.Event("change")); await wait(60);
+
+    // a selection made elsewhere is scrolled to, clear of the pinned Text row
+    const inView = (n) => { const box = $("outline").getBoundingClientRect(), r = row(n).getBoundingClientRect(), last = rows()[rows().length - 1].getBoundingClientRect(); return row(n).classList.contains("sel") && r.top >= box.top - 1 && r.bottom <= last.top + 1; };
+    frame.style.height = "320px"; await wait(100);
+    const hidden = [];
+    for (const n of names().slice(2).filter((n) => !/^(Bitwig's colours|Not Bitwig's|Text)$/.test(n))) { ed.select(["colour", n]); if (!inView(n)) hidden.push(n); }
+    check(!hidden.length, "every colour, selected, has its row in view above Text", hidden.join());
+    ed.select([]); await tab("Interface");
+    for (const n of ["Toolbar button", "Corner roundness", "Pill"]) { ed.select([n === "Corner roundness" ? "key" : "frame", n === "Corner roundness" ? "radius.scale" : n]); if (!inView(n)) hidden.push(n); }
+    check(!hidden.length, "and on the Interface tab", hidden.join());
+    ed.select([]); await tab("Colours"); $("outline").scrollTop = 0;
+    frame.style.width = "960px"; await wait(150); ed.select(["colour", "White"]); $("b-left-open").click(); await wait(100);
+    check(inView("White"), "a colour selected while the pane is a strip is in view when it opens");
+    ed.select([]); frame.style.width = "1500px"; frame.style.height = ""; await wait(150);
+
+    // a colour
+    row("White").click(); await wait(60);
+    check(row("White").classList.contains("sel") && $("insp-title").textContent === "White", "a click selects a colour");
+    row("White").click(); await wait(60);
+    check($("insp-title").textContent === "Theme", "a second click deselects it");
+    row("Grey 1").click(); await wait(60);
+    const hex = field("Hex").querySelector("input");
+    set(hex, "#112233"); await wait(400);
+    check(/#112233/i.test(sent("bte").pop() || ""), "a colour is sent to Bitwig as it changes", sent("bte").length);
+    check(!!row("Grey 1").querySelector(".on-mark.unsaved") && $("saved").textContent === "Not saved" && W.EditorCore.unsaved() === true, "it is marked not saved");
+    button("Back to saved").click(); await wait(60);
+    check($("saved").textContent === "Saved" && /#111111/.test(row("Grey 1").textContent), "Back to saved");
+    button("Leave to Bitwig").click(); await wait(60);
+    check(!row("Grey 1").querySelector(".on-mark.set"), "Leave to Bitwig takes it out");
+    D.dispatchEvent(new W.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); await wait(60);
+    check(/#111111/.test(row("Grey 1").textContent), "Ctrl+Z brings it back");
+    D.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(60);
+    check($("insp-title").textContent === "Theme", "Esc deselects");
+
+    // every colour at once
+    const hue = field("Hue shift").querySelector("input");
+    set(hue, 90, false); set(hue, 120); await wait(60);
+    const fill = (i) => [i.style.getPropertyValue("--from"), i.style.getPropertyValue("--at")].join();
+    check(fill(field("Saturation").querySelector("input")) === "0.5,0.5" && fill(field("Hue shift").querySelector("input")).startsWith("0.5,0.8") && fill(field("Blend amount").querySelector("input")) === "0,0", "a slider is filled from its neutral value", fill(field("Hue shift").querySelector("input")));
+    check(field("Hue shift").classList.contains("changed") && $("saved").textContent === "Not saved", "a slider that isn't at its default is marked");
+    field("Hue shift").querySelector("input").focus();
+    field("Hue shift").querySelector("input").dispatchEvent(new W.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); await wait(60);
+    check($("saved").textContent === "Saved", "one Ctrl+Z, with the slider focused, undoes the whole drag");
+
+    // a double-click on a slider: as the browser sends it, the first click moving the slider and drawing the Inspector again
+    const doc = () => ed.target.doc(), slide = (l) => field(l).querySelector("input[type=range]"), undo = async () => { D.dispatchEvent(new W.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); await wait(60); };
+    const press = (n, detail) => n.dispatchEvent(new W.MouseEvent("mousedown", { bubbles: true, cancelable: true, detail, button: 0 }));
+    const twice = async (l, to) => { const i = slide(l); press(i, 1); set(i, to); await wait(60); press(slide(l), 2); await wait(60); };
+    set(slide("Hue shift"), 90); await wait(60);
+    await twice("Hue shift", 40);
+    check(doc().adjust.hue === 0 && slide("Hue shift").value === "0" && field("Hue shift").querySelector(".te-val").textContent === "0", "a double-click sets a slider to its default");
+    check(slide("Hue shift").title === "Double-click: back to 0", "its tooltip says so", slide("Hue shift").title);
+    await undo();
+    check(doc().adjust.hue === 90, "one Ctrl+Z undoes it with its first click", doc().adjust.hue);
+    field("Hue shift").querySelector("label").dispatchEvent(new W.MouseEvent("dblclick", { bubbles: true })); await wait(60);
+    check(doc().adjust.hue === 0, "a double-click on its name does the same"); await undo(); await undo();
+    check($("saved").textContent === "Saved", "back where it began");
+
+    // Bitwig's own colours, adjusted too
+    const has = (n) => n in doc().colours, tick = (t) => [...D.querySelectorAll("#inspector label")].find((l) => l.textContent.trim() === t).querySelector("input"), held = () => Object.keys(doc().colours).sort().join();
+    check(!tick("Bitwig's colours too").checked, "a theme with colours: only its own are adjusted");
+    set(slide("Remove red"), 100); await wait(400);
+    check(!/White/.test(sent("bte").pop()), "Bitwig's stay out of the theme"); set(slide("Remove red"), 0); await wait(60);
+    tick("Bitwig's colours too").click(); await wait(60);
+    set(slide("Remove red"), 100); await wait(400);
+    check(/White: #00FFFF/i.test(sent("bte").pop()) && !/Window background: #101010/i.test(sent("bte").pop()) && held() === "Grey 1,Odd Name", "ticked: Bitwig's follow, live, and aren't the theme's yet", sent("bte").pop().split("\n").length + " lines");
+    check(!/^Black:/m.test(sent("bte").pop()), "one the slider doesn't change isn't added");
+    set(slide("Remove red"), 0); await wait(60); button("Keep adjustments").click(); await wait(60);
+    check(held() === "Grey 1,Odd Name", "the slider back at 0 leaves none behind", held());
+    set(slide("Brightness"), 30); await wait(60); button("Keep adjustments").click(); await wait(60);
+    check(has("White") === false && has("Grey 2") && has("Panel Red") && slide("Brightness").value === "0", "Keep adjustments makes the changed ones the theme's", held());
+    await undo(); check(held() === "Grey 1,Odd Name", "Undo takes them out again", held());
+    button("Reset sliders").click(); await wait(60);
+    tick("exact greys").click(); await wait(60); button("Randomise").click(); await wait(60);
+    check(held() === "Grey 1,Odd Name,Panel Red" && doc().colours["Grey 1"] === "#111111", "Randomise takes Bitwig's too, and leaves the protected ones", held());
+    ed.edit(() => { doc().colours = {}; doc().adjust.bitwigs = undefined; }); await wait(60);
+    check(tick("Bitwig's colours too").checked && !/Nothing to adjust/.test($("inspector").textContent), "a theme with no colours: ticked");
+    tick("Bitwig's colours too").click(); await wait(60);
+    check(/Nothing to adjust/.test($("inspector").textContent), "ticked off there, it says there is nothing to adjust");
+    $("m-file").click(); await wait(100); [...D.querySelectorAll(".picker-row")].find((b) => /^Revert/.test(b.querySelector(".pt").textContent)).dispatchEvent(new W.MouseEvent("mousedown", { bubbles: true, cancelable: true })); await wait(500);
+    check(held() === "Grey 1,Odd Name" && $("saved").textContent === "Saved", "Revert leaves none behind", held());
+
+    // the picture
+    const view = $("te-view");
+    check([...view.options].map((o) => o.textContent).join() === "Arrange,Menu,Dialog,EQ+,Dynamics,Tuner,Note FX Layer,The Grid,Editors and Commander (list),Other colours (list)", "the View chooser has every area", view.options.length);
+    view.value = "eq"; view.dispatchEvent(new W.Event("change")); await wait(100);
+    check(!!D.querySelector('[data-k="EQ Band 1"], [data-kf="EQ Band 1"], [data-ks="EQ Band 1"]'), "choosing one shows it");
+    row("Panel Red").click(); await wait(100);
+    check(view.value === "arrange", "a colour picked in the list shows its area", view.value);
+    const part = D.querySelector('.pc-drawn [data-k="Window background"]');
+    part.dispatchEvent(new W.MouseEvent("click", { bubbles: true })); await wait(60);
+    check($("insp-title").textContent === part.getAttribute("data-k"), "a click in the picture picks its colour");
+    const fitted = $("zoom").value;
+    $("zoom-in").click(); await wait(100); const zoomed = D.querySelector(".pc-stage").offsetWidth;
+    frame.style.width = "1300px"; await wait(150);
+    check(D.querySelector(".pc-stage").offsetWidth === zoomed && $("zoom").value !== fitted, "a zoom chosen by hand stays as the window changes", $("zoom").value);
+    $("zoom-fit").click(); await wait(100);
+    check(D.querySelector(".pc-stage").offsetWidth < zoomed, "Fit follows the window again");
+    frame.style.width = "1500px"; await wait(150);
+    $("b-preview").click(); await wait(60);
+    check(!D.querySelector(".pc-sel"), "Preview hides the marks");
+    $("b-edit").click(); await wait(60);
+    check(!!D.querySelector(".pc-sel"), "Edit shows them");
+
+    // Interface
+    await tab("Interface");
+    check($("insp-title").textContent === "Theme" && !D.querySelector(".zoomer").hidden && !$("te-view-picker").hidden && !!D.querySelector(".pc-scene"), "another tab: nothing selected; Interface shows the picture, with its tools");
+    const box = (q) => D.querySelector(q).getBoundingClientRect(), round = (q) => W.getComputedStyle(D.querySelector(q)).borderTopLeftRadius;
+    check(round('.pc-drawn [data-f="Main panel"], .pc-drawn [data-f="Main panel (focused)"]') === "5px", "the picture has the theme's corners: 4 and a quarter more at 1.5", round('.pc-drawn [data-f="Main panel"], .pc-drawn [data-f="Main panel (focused)"]'));
+    row("Corner roundness").click(); await wait(60);
+    const num = field("Value").querySelector("input:not([type=range])");
+    num.focus(); num.value = "2"; num.dispatchEvent(new W.Event("input", { bubbles: true })); num.dispatchEvent(new W.Event("change", { bubbles: true })); await wait(400);
+    check((sent("interface").pop() || {})["radius.scale"] === "2", "an Interface number is sent to Bitwig", JSON.stringify(sent("interface").pop()));
+    check(!!button("Leave to Bitwig"), "an Interface value that is set can be left to Bitwig"); num.blur(); row("Inspector side").click(); await wait(60);
+    check(!button("Leave to Bitwig"), "one that isn't set has nothing to clear");
+    const side = field("Value").querySelector("select"); side.value = JSON.stringify("right"); side.dispatchEvent(new W.Event("change")); await wait(60);
+    check(/right/.test(row("Inspector side").textContent) && field("Value").classList.contains("changed"), "a side is set");
+    button("Leave to Bitwig").click(); await wait(60);
+    check(!/right/.test(row("Inspector side").textContent), "Leave to Bitwig takes it out");
+    const marks = () => D.querySelectorAll(".pc-scene .pc-mark, .pc-scene .pm.pc-sel").length, places = (id) => D.querySelector(`.pc-scene [data-part="${id}"]`).getBoundingClientRect();
+    ed.select(["key", "sides.inspector"]); await wait(60);
+    check(marks() === 1 && places("sides.inspector").left < places("sides.browser").left, "a key marks its part of the picture");
+    ed.edit(() => { doc().iface["sides.inspector"] = "right"; }); await wait(60);
+    check(places("sides.inspector").left > places("sides.browser").left, "the picture moves the part");
+    ed.edit(() => { delete doc().iface["sides.inspector"]; }); ed.select([]); await wait(60);
+    D.querySelector('.pc-scene [data-part="sides.track-controls"]').click(); await wait(60);
+    check($("insp-title").textContent === "Track controls side", "a click on a part selects its key", $("insp-title").textContent);
+    ed.select(["key", "outlines.footer"]); await wait(60);
+    check(marks() === 0 && /Not in the picture/.test($("inspector").textContent), "a key the picture can't show has its diagram");
+    ed.select(["frame", "Dialog (focused)"]); await wait(100);
+    check(view.value === "dialog" && marks() === 1, "a frame style goes to the view that has one", view.value);
+    const help = D.querySelector("#inspector .te-more"); help.click(); await wait(200);
+    const open = D.querySelector("dialog.te-help[open]");
+    check(!!open && /Frame styles/.test(open.textContent) && /Beat Grid Lines/.test(open.textContent), "More opens Help, with the Interface keys and the Contrast settings");
+    open.querySelector(".ew-foot button").click(); await wait(60);
+    view.value = "arrange"; view.dispatchEvent(new W.Event("change")); await wait(60);
+    row("Track Header").click(); await wait(60);
+    const corners = field("Corners").querySelector("select"); corners.value = JSON.stringify("some"); corners.dispatchEvent(new W.Event("change")); await wait(60);
+    const tl = D.querySelector("#inspector .te-corners input"); tl.click(); await wait(60);
+    check(/top-right, bottom-left, bottom-right/.test(row("Track Header").textContent) && !/top-left/.test(row("Track Header").textContent), "a frame style's corners", row("Track Header").textContent);
+
+    // Contrast
+    await tab("Contrast");
+    check($("outline-find").hidden, "no search over five rows");
+    const bg = (q) => W.getComputedStyle(D.querySelector(".pa " + q)).backgroundColor, lane = () => bg('[data-ct="lane"]'), marked = () => W.getComputedStyle(D.querySelector(".pc-timeline")).outlineStyle !== "none";
+    check(!!D.querySelector(".pc-scene") && !$("te-view-picker").hidden && !D.querySelector(".zoomer").hidden, "Contrast shows the picture, with its tools");
+    check($("insp-title").textContent === "Contrast" && !!D.querySelector("#inspector .te-more"), "Contrast: what the settings are, with no row selected");
+    check(lane() === "rgb(61, 61, 61)" && bg('[data-ct="line"]') === "rgb(255, 255, 255)", "rows the theme doesn't set: as Bitwig has them now", lane() + ", " + bg('[data-ct="line"]'));
+    row("Timeline Background").click(); await wait(60);
+    check(marked(), "Timeline Background marks the timeline");
+    const track = field("Value").querySelector("input[type=range]");
+    set(track, 0, false); const atOnce = lane(); set(track, 25, false);
+    check(atOnce === "rgb(38, 38, 38)" && lane() === "rgb(44, 44, 44)" && D.contains(track), "the picture follows the slider at once", atOnce + ", " + lane());
+    set(track, 50);
+    ed.select([]); await wait(60);
+    D.querySelector('.pa [data-ct="lane"]').click(); await wait(60);
+    check($("insp-title").textContent === "Timeline Background", "a click on the timeline selects its row", $("insp-title").textContent);
+    row("Midtones").click(); await wait(60);
+    check(!marked(), "Midtones changes the whole picture: nothing marked");
+    check(!button("Leave to Bitwig"), "Contrast: nothing to clear on a row that isn't set");
+    set(field("Value").querySelector("input[type=range]"), 70); await wait(400);
+    check(/midtones\s*[=:]\s*70/.test(sent("contrast").pop() || ""), "a Contrast value is sent to Bitwig", sent("contrast").pop());
+    check(lane() === "rgb(58, 58, 58)", "Midtones 70 on the picture, over Timeline Background", lane());
+    await tab("Colours");
+    check(lane() === "rgb(58, 58, 58)" && !marked(), "the Colours tab's picture has the same Contrast", lane());
+    D.querySelector('.pa [data-ct="lane"]').click(); await wait(60);
+    check($("insp-title").textContent === "Grey 3" && D.querySelector('[data-ct="lane"]').classList.contains("pc-sel"), "there, a click on the timeline picks the grey it is made of", $("insp-title").textContent);
+    await tab("Contrast");
+
+    // Text
+    row("Text").click(); await wait(60);
+    check($("bottom").classList.contains("full") && /#111111/.test($("text-bte").value) && /radius\.scale\s*=\s*2/.test($("text-iface").value) && /midtones/.test($("text-contrast").value), "Text shows the files as Save writes them");
+    $("text-bte").value += "White: #FEFEFE\n"; $("b-text-apply").click(); await wait(60);
+    check(/^Applied/.test($("text-msg").textContent), "edited text applies", $("text-msg").textContent);
+    D.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(60);
+    check($("bottom").hidden, "Esc goes back to the canvas");
+    await tab("Colours");
+    check(/#FEFEFE/.test(row("White").textContent), "the edited colour is there");
+
+    // messages and problems
+    check(!D.querySelector("#problem-count") && $("drawer").hidden, "no Problems pane: the drawer, closed");
+    row("White").click(); await wait(60); set(field("Hex").querySelector("input"), "#FFFFFF"); await wait(60);
+    $("b-save").click(); await wait(400);
+    check(/White: #FFFFFF/i.test(files.A) && $("saved").textContent === "Saved", "Save writes the theme", files.A);
+    $("b-messages").click(); await wait(60);
+    check(/Saved; Bitwig shows the saved theme/.test($("messages").textContent) && !/Saved;/.test(D.querySelector(".top").textContent), "what Save says is a message, not in the bar");
+    check(/Odd Name isn't one of this Bitwig's colour names/.test($("problems").textContent), "the problems are above the messages");
+    [...D.querySelectorAll("#problems li")].find((l) => /Odd Name/.test(l.textContent)).click(); await wait(60);
+    check($("insp-title").textContent === "Odd Name", "a problem selects its colour");
+    check([...D.querySelectorAll(".side-tabs button[data-side]")].filter((b) => b.offsetWidth).map((b) => b.textContent).join() === "Colours,Interface,Contrast,Fonts,Icons", "five tabs, in their order");
+  } catch (e) { check(false, "the test ran", String(e && e.stack || e)); }
+  done();
+})();
+</script></body></html>

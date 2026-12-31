@@ -4,7 +4,7 @@
     "id": "cue-based-arrangement-helper",
     "name": "Arranger: Cue-Based Arrangement Helper",
     "area": "Arranger",
-    "version": "1.1.0-dev.2",
+    "version": "1.1.0",
     "author": "shaboogen",
     "description": "Moves whole sections between cue markers: drag a cue marker in the Project Panel, or Alt-drag a section in the arranger overview",
     "documentation": "readme"
@@ -23,6 +23,6 @@
   },
   "helper": {
     "jar": "helper.jar",
-    "class": "com.bitwig.mods.cuearrangement.CueBasedArrangementHelper"
+    "class": "patchbay.mods.cue_based_arrangement_helper.CueBasedArrangementHelper"
   }
 }

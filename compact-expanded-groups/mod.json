@@ -4,9 +4,9 @@
     "id": "compact-expanded-groups",
     "name": "Arranger: Compact Expanded Groups",
     "area": "Arranger",
-    "version": "2.0.0-dev.1",
+    "version": "1.5.0",
     "author": "shaboogen",
-    "description": "While a group track is expanded, its own lane is compact and the summary of its clips is drawn faded. A button beside the folder button shows a group at full height",
+    "description": "While a group track is expanded, its own lane is compact and the summary of its clips is drawn faded",
     "documentation": "readme"
   },
   "built_against": {
@@ -16,7 +16,7 @@
   },
   "helper": {
     "jar": "helper.jar",
-    "class": "BmlCompactExpandedGroups"
+    "class": "patchbay.mods.compact_expanded_groups.BmlCompactExpandedGroups"
   },
   "requires": [
     { "id": "preferences-composition-framework", "min_version": "0.3.0-dev.7" }
@@ -30,8 +30,6 @@
     }
   ],
   "resources": {
-    "readme": { "kind": "file", "path": "README.md", "media_type": "text/markdown" },
-    "chevron_right": { "kind": "bitwig", "path": "icons/fold_arrow_right_small.svg" },
-    "chevron_down": { "kind": "bitwig", "path": "icons/fold_arrow_down_small.svg" }
+    "readme": { "kind": "file", "path": "README.md", "media_type": "text/markdown" }
   }
 }

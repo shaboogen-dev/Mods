@@ -1,48 +1,45 @@
 # Device: Selected Tracks View
 
-For Bitwig 6.1.4 (Windows x64); built to run on Bitwig 6.0 to 6.1.4 on Windows, macOS and Linux. Needs Framework: Actions and Menus and Framework: Settings.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: selected-tracks-view
+>
+> **Prerequisites**: **Framework: Settings** 0.3.0-dev.8 or later, and **Framework: Actions and Menus** 0.7.0-dev.3 or later.
 
-Shows the device chains of several tracks at once: one row per selected track, each with the track's name and its full device chain, on the device panel's black background.
+## What does this do?
 
-## Opening it
+Bitwig's device panel shows the devices of one track at a time.
 
-Select two or more tracks (Ctrl-click or Shift-click in the arranger or the mixer), then:
+**Device: Selected Tracks View** shows the devices of several tracks at once, in an expanded view like The Grid's. Each track you selected has a row of its own with its name, its colour and its full device chain.
 
-- **Right-click** one of them and choose **Show Devices of Selected Tracks**. The entry is shown only while two or more tracks are selected.
-- Or run **Show Devices of Selected Tracks** from the Commander, or with a shortcut you assign to it (Settings > Shortcuts, under Panel Management).
+## How do you use it?
 
-With fewer than two tracks selected, the shortcut and the Commander do nothing.
+1. Select two or more tracks.
+2. Right-click one of them and choose **Show Devices of Selected Tracks**.
 
-The view shows the tracks that were selected when it opened. Selecting other tracks afterwards doesn't change it. To show other tracks, close the view and open it again.
+**Show Devices of Selected Tracks** is also an action in the **Panel Management** category, so you can run it from the Commander or assign a shortcut to it in **Settings > Shortcuts**. It doesn't have a shortcut by default.
 
-**Closing it:** run **Show Devices of Selected Tracks** again (whatever is selected), or press **Toggle Expanded Device View** while the view has focus.
+To close the view, run the action again. It doesn't matter what is selected when you do.
 
-Group tracks, effect tracks and the master can be shown too: each row is the track's own device chain.
+In the view, you work with devices as you do in the device panel. You can edit parameters, add devices with **+**, open nested chains, and drag devices within a track or from one track to another.
 
-## Docked or in its own window
+### Docked or in its own window
 
-The view behaves like The Grid's expanded view:
+* The view docks where Bitwig docks The Grid's expanded view: over the arranger in the Arrange view and over the mixer in the Mix view. The Edit view has no place for it, so it opens in its own window there.
+* Click the undock button in its header to move it to its own window, and the dock button in that window to move it back. It keeps opening the way you left it until you close Bitwig. The next time Bitwig starts, it opens docked.
 
-- It opens docked where Bitwig docks expanded device views: over the arranger in the Arrange view, over the mixer in the Mix view. The Edit view has no place for docked views, so there it opens in its own window, as The Grid's does.
-- The **undock** button in its header moves it into its own window; that window's **dock** button moves it back. Until Bitwig is closed, the view opens the way you left it: in its own window after you undock it, docked again after you dock it. Each time Bitwig starts, it opens docked.
+### Settings
 
-The window's size and place are remembered.
+Tick **Settings > Patchbay > Selected Tracks View > Hide the device panel while the view is open** to make room for the view. The device panel comes back when you close the view, unless it was already hidden when you opened it. This is off by default.
 
-## In the view
+## Things to note
 
-- The rows are in Bitwig's track order, top to bottom, whatever order the tracks were selected in.
-- Each row starts with a narrow header, drawn like a device's header: the track's name, reading bottom to top, under a bar in the track's colour. Renaming or recolouring a track shows at once.
-- Next to it is the track's device chain, as the device panel shows it and at the device panel's height: edit parameters, add devices with **+**, drag devices within a row and between rows, open nested chains.
-- A line separates the rows.
-- The view scrolls with Bitwig's scroll bars: up and down when the rows don't fit, sideways when a row is wider than the view.
-- Deleting a shown track removes its row. When every shown track is deleted, the view closes. Undoing the deletion doesn't bring the row back: run the view again.
-
-The device panel goes on showing the current track as usual.
-
-## Settings
-
-**Settings > Mods > Selected Tracks View > Hide the device panel while the view is open** (off by default). When it's on, opening the view hides Bitwig's device panel, as Toggle Device Panel does, and closing the view shows it again. If the device panel was already hidden when the view opened, it stays hidden.
-
-## What is kept
-
-Nothing is saved into the project, so the project opens unchanged without the mod. The window's size and place and the setting are kept in the mod's settings; the docked or floating choice lasts until Bitwig is closed.
+* The view shows the tracks that were selected when you opened it. Selecting other tracks doesn't change it. To show other tracks, close it and open it again.
+* With fewer than two tracks selected, the right-click entry isn't shown and the action does nothing.
+* The rows follow the order of the tracks in your project, whatever order you selected them in.
+* Group tracks, effect tracks and the master can be shown too. Their rows show the track's own devices.
+* If you delete a track, its row goes. Undoing the deletion doesn't bring the row back, so open the view again. If you delete every track in the view, it closes.
+* The size and position of the window are remembered.
+* Nothing is saved in your project.

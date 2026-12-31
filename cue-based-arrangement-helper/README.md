@@ -1,22 +1,37 @@
 # Arranger: Cue-Based Arrangement Helper
 
-Moves whole sections of an arrangement, as cue markers define them: a section runs from a cue marker to the next one, and the last one to the end of the arrangement. Moving a section moves its cue marker and everything on the tracks in that time, as one Undo step, "Move Song Section".
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: cue-based-arrangement-helper
+>
+> **Prerequisites**: None
 
-- Mod ID: `cue-based-arrangement-helper`
+## What does this do?
 
-## In the Project Panel
+**Arranger: Cue-Based Arrangement Helper** lets you rearrange a song by moving whole sections of it. Your cue markers define the sections: each one runs from its cue marker to the next, and the last one runs to the end of the arrangement.
 
-In the Project Panel's cue marker list, drag a cue marker's row up or down: a line shows where its section will go, between two cue markers or after the last one. Release to move the section there. Releasing where it already is changes nothing, and a drag shorter than 8 px is a click.
+Moving a section moves its cue marker and everything on the tracks in that time. The other sections make room at the new position and close up at the old one. The whole move is one Undo step, **Move Song Section**.
 
-Dragging a cue row doesn't start Bitwig's own drag and drop of the row.
+## How do you use it?
 
-## In the arranger overview
+**In the Project Panel**
 
-In the overview above the arranger (the cue marker sections), hold **Alt** and drag a section left or right: a line shows the nearest cue marker boundary (or the end of the arrangement) where it will go, and the help line reads **Move Section**. Release to move it there.
+1. Find the section's cue marker in the list of cue markers.
+2. Drag its row up or down. A line shows where the section will go.
+3. Release to move the section there.
 
-Alt-click without dragging still zooms to the section, and Alt-double-click does what it does in Bitwig.
+**In the overview above the Arranger**
 
-## Rules
+1. Hold **Alt** and drag a section left or right. A line jumps to the nearest place the section can go: a cue marker, or the end of the arrangement.
+2. Release to move the section there.
 
-- The last section can move earlier but not later.
-- The section's time is inserted at the destination, the tracks' content is copied there (as Bitwig's Duplicate Time does), the cue marker moves, and the old time is deleted. Undo restores all of it at once.
+## Things to note
+
+* You need at least two cue markers.
+* The last section can move earlier but not later.
+* Dropping a section where it already is changes nothing.
+* A drag shorter than 8 pixels counts as a click. A click on a row and an Alt-click on a section do what they normally do in Bitwig.
+* Cue marker rows can't be dragged out of the Project Panel with Bitwig's own drag and drop while this mod is on.
+* The result is an ordinary edit, so the project opens in Bitwig without this mod.

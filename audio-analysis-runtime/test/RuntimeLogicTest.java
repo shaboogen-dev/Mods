@@ -1,18 +1,18 @@
-import com.bitwig.mods.audioanalysis.Commands;
-import com.bitwig.mods.audioanalysis.Download;
-import com.bitwig.mods.audioanalysis.Installer;
-import com.bitwig.mods.audioanalysis.LogFollower;
-import com.bitwig.mods.audioanalysis.PipProgress;
-import com.bitwig.mods.audioanalysis.Platform;
-import com.bitwig.mods.audioanalysis.Platform.Arch;
-import com.bitwig.mods.audioanalysis.Platform.Os;
-import com.bitwig.mods.audioanalysis.ProcessRunner;
-import com.bitwig.mods.audioanalysis.Progress;
-import com.bitwig.mods.audioanalysis.PythonBuild;
-import com.bitwig.mods.audioanalysis.RuntimePaths;
-import com.bitwig.mods.audioanalysis.RuntimeState;
-import com.bitwig.mods.audioanalysis.Status;
-import com.bitwig.mods.audioanalysis.TarGz;
+import patchbay.mods.audio_analysis_runtime.Commands;
+import patchbay.mods.audio_analysis_runtime.Download;
+import patchbay.mods.audio_analysis_runtime.Installer;
+import patchbay.mods.audio_analysis_runtime.LogFollower;
+import patchbay.mods.audio_analysis_runtime.PipProgress;
+import patchbay.mods.audio_analysis_runtime.Platform;
+import patchbay.mods.audio_analysis_runtime.Platform.Arch;
+import patchbay.mods.audio_analysis_runtime.Platform.Os;
+import patchbay.mods.audio_analysis_runtime.ProcessRunner;
+import patchbay.mods.audio_analysis_runtime.Progress;
+import patchbay.mods.audio_analysis_runtime.PythonBuild;
+import patchbay.mods.audio_analysis_runtime.RuntimePaths;
+import patchbay.mods.audio_analysis_runtime.RuntimeState;
+import patchbay.mods.audio_analysis_runtime.Status;
+import patchbay.mods.audio_analysis_runtime.TarGz;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
@@ -30,7 +30,7 @@ import java.util.Set;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * Offline checks of Helper: Audio Analysis's pure parts: platform detection and paths per
+ * Offline checks of Audio Analysis Helper's pure parts: platform detection and paths per
  * platform, the pinned Python builds, unpacking (executable bits, links, refusals), the download's
  * checks that need no network, every command line, the pinned requirements, the engine environment,
  * setup state reading, the process runner (exit code, output, time-out, cancel) on a real child

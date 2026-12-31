@@ -4,7 +4,7 @@
     "id": "mpe-overlap-to-pitch-slide",
     "name": "Piano Roll: Overlaps to Pitch Slides",
     "area": "Piano Roll",
-    "version": "0.3.0-dev.2",
+    "version": "1.0.0",
     "author": "shaboogen",
     "description": "Turns overlapping notes into pitch slides, keeping both notes or merging them into one. In the note right-click menu and toolbar dropdown, under Overlapping Notes",
     "documentation": "readme"

@@ -1,0 +1,5 @@
+{
+  "release": 21,
+  "kit": true,
+  "classpath_mods": ["custom-device-registrar@1.9.0-dev.33"]
+}

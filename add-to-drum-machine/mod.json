@@ -4,7 +4,7 @@
     "id": "add-to-drum-machine",
     "name": "Browser: Add to Drum Machine",
     "area": "Browser",
-    "version": "0.1.0-dev.4",
+    "version": "1.0.0",
     "author": "shaboogen",
     "description": "Puts the samples, instruments and presets selected in the side browser on the next empty pads of the selected track's Drum Machine, as one Undo step",
     "documentation": "readme"

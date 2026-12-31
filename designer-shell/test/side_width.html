@@ -1,0 +1,89 @@
+<!doctype html>
+<!--
+  The left pane's width (r20): with no width dragged, it is wide enough for the Outline's heading, its title and Add
+  Column, Add Row and Add Band, on one line, measured in the editor's font, with room for the Outline's scroll bar
+  (Windows' 15 wide, emulated) and a little to spare. A width dragged and
+  saved still wins. Drives the real builder in a frame (1500 wide); the builder's saved state and view are put back
+  afterwards.
+
+  Laid out and opened as outline_drag.html (designer-shell/{builder,test} beside plugin-panels-framework/builder and editor-server-framework/core,
+  served over http; ?builder=<url> for another copy). Result: the page title, SIDE_WIDTH_TEST_PASS or
+  SIDE_WIDTH_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Side width test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder", VIEW = "plugin-panels-builder-view";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [{ index: 1, id: "PID1", name: "A", value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" }] };
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Side width fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [{ knob: "A", size: 34, width: 54, x: 4, y: 5, section: "c1r1" }], width: 200, height: 100, sections: { columns: [{ rows: [1, 1] }, {}] } }] }] };
+
+  const kept = localStorage.getItem(KEY), keptView = localStorage.getItem(VIEW);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const load = async (view) => {
+    localStorage.setItem(KEY, JSON.stringify({ file, fileName: "side-width-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    if (view) localStorage.setItem(VIEW, JSON.stringify(view)); else localStorage.removeItem(VIEW);
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+    return frame.contentWindow.document;
+  };
+  /** The Outline heading's title and visible tools: their tops (one line: all the same) and the pane's width. */
+  const heading = (D) => {
+    const h2 = D.querySelector("#outline-panel h2"), r = D.createRange();
+    r.selectNodeContents(h2.firstChild);
+    const tops = [r.getBoundingClientRect().top].concat([...D.querySelectorAll("#outline-tools button")].filter((b) => !b.hidden && b.offsetParent).map((b) => b.getBoundingClientRect().top));
+    return { names: [...D.querySelectorAll("#outline-tools button")].filter((b) => !b.hidden && b.offsetParent).map((b) => b.textContent),
+      oneLine: Math.max(...tops) - Math.min(...tops) < 12, tops: tops.map(Math.round), side: Math.round(D.querySelector("aside.left").getBoundingClientRect().width) };
+  };
+
+  try {
+    let D = await load(null);
+    let h = heading(D);
+    check(/Add Column,Add Row,Add Band/.test(h.names.join()), "the heading shows Add Column, Add Row and Add Band", h.names.join());
+    check(h.oneLine, "no width dragged: the title and all three buttons on one line", `tops ${h.tops.join(", ")}, pane ${h.side} wide`);
+    check(h.side >= 280 && h.side <= 420, "the pane is only as wide as that needs (at least the stylesheet's 280)", `${h.side}`);
+
+    // Windows' scroll bars (15 wide, not overlaid): once the Outline is long enough to scroll, still one line
+    const W = frame.contentWindow, st = D.createElement("style");
+    st.textContent = "::-webkit-scrollbar { width: 15px; height: 15px; background: #333; }";
+    D.head.append(st);
+    W.dispatchEvent(new W.Event("resize")); await wait();
+    D.getElementById("outline-panel").style.overflowY = "scroll"; await wait();
+    h = heading(D);
+    const bar = D.getElementById("outline-panel").offsetWidth - D.getElementById("outline-panel").clientWidth;
+    check(bar >= 12 && h.oneLine, "with a 15-wide scroll bar on a long Outline: still one line", `bar ${bar}, tops ${h.tops.join(", ")}, pane ${h.side} wide`);
+
+    D = await load({ side: 230 });
+    h = heading(D);
+    check(h.side === 230, "a width dragged and saved (230) still wins", `${h.side}`);
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+    if (keptView === null) localStorage.removeItem(VIEW); else localStorage.setItem(VIEW, keptView);
+  }
+  const result = failed ? "SIDE_WIDTH_TEST_FAIL" : "SIDE_WIDTH_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

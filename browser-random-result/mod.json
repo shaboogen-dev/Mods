@@ -1,0 +1,39 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "browser-random-result",
+    "name": "Browser: Random Result",
+    "area": "Browser",
+    "version": "1.0.0",
+    "author": "shaboogen",
+    "description": "Adds a button to the browser's search field that selects a random result from the current results, so you can preview it",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.4",
+    "platform": "windows",
+    "architecture": "x64"
+  },
+  "resources": {
+    "readme": { "kind": "file", "path": "README.md", "media_type": "text/markdown" },
+    "dice_icon": { "kind": "file", "path": "icons/dice.svg", "media_type": "image/svg+xml" }
+  },
+  "requires": [
+    { "id": "browser-framework", "min_version": "0.6.0-dev.6" },
+    { "id": "action-menu-composition-framework", "min_version": "0.10.0-dev.2" }
+  ],
+  "registrations": [
+    {
+      "id": "browser",
+      "consumer": "browser-framework",
+      "descriptor": "browser.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    }
+  ]
+}

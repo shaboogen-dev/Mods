@@ -4,7 +4,7 @@
     "id": "projects-in-browser",
     "name": "Browser: Enable Project File Filter",
     "area": "Browser",
-    "version": "1.2.0-dev.5",
+    "version": "1.2.0",
     "author": "shaboogen",
     "description": "Shows your project files in the browser's Everything, with a Project filter. Open a project there to see its tracks and drag them into your set",
     "documentation": "readme"
@@ -33,7 +33,7 @@
   },
   "helper": {
     "jar": "helper.jar",
-    "class": "ProjectsInBrowser"
+    "class": "patchbay.mods.projects_in_browser.ProjectsInBrowser"
   },
   "registrations": [
     {

@@ -1,20 +1,34 @@
-# Arranger: Paste Time Makes Room
+# Arranger: Paste Time Fix
 
-Makes Bitwig's **Paste Time** work as its name says. To also have Paste Time and Cut Time in the arranger's time-selection menus, add **Arranger: Paste Time and Cut Time in Menus**.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: paste-time
+>
+> **Prerequisites**: **Framework: Actions and Menus** 0.9.0-dev.4 or later.
 
-## Paste Time
+## What does this do?
 
-Paste Time inserts empty time as long as the clipboard's content at the paste position, then pastes there. Everything after the paste position moves later instead of being pasted over. Inserting and pasting are one Undo step, named "Paste Time".
+Bitwig's **Paste Time** pastes over whatever is already at the paste position. **Arranger: Paste Time Fix** makes it insert empty time first, as long as the time you copied, and then paste into it. Everything after that point moves later and nothing is pasted over.
 
-- **Clip lanes:** the target only sets the start time. Time is inserted on exactly the tracks that were copied (the whole project if the whole project was copied), and the copied content goes back onto those same tracks, whichever track is selected. To put it somewhere else, move it afterwards. If a copied track can't be found in the project (deleted since, or copied in another project), Paste Time does nothing. A clipboard that doesn't hold time copied in the arranger is pasted by Bitwig's own Paste Time.
-- **Automation lanes:** time is inserted on the selected automation lane only, as Bitwig's Insert Silence does there. (Bitwig's own Paste Time does nothing in automation lanes.)
+It also adds Bitwig's **Paste Time** and **Cut Time** to the Arranger's time-selection menus.
 
-When a time range is selected, the paste goes to the start of the range. Whatever its length, the inserted time is the clipboard's length.
+## How do you use it?
 
-If the mod can't work out the clipboard's length or where to insert, Bitwig's own Paste Time runs unchanged. The mod logs each Paste Time and what it did (in a Debug session's mod log).
+1. Copy or cut time in the Arranger as you usually would.
+2. Choose where it should go.
+3. Run **Paste Time**.
 
-## Release
+**Paste Time** and **Cut Time** are in the right-click menu of a time selection and in the dropdown of the time-selection toolbar, on both clip lanes and automation lanes. They are Bitwig's own actions, so any shortcuts you have for them work too.
 
-- Mod ID: `paste-time`
-- Author: `shaboogen`
-- Built against: Bitwig Studio 6.1.4 / Windows x64
+## Things to note
+
+* On clip lanes, the time goes back onto the tracks it was copied from, whichever track is selected. Only those tracks make room. If you copied the whole project, the whole project makes room. To put the clips on another track, move them afterwards.
+* On automation lanes, only the selected lane makes room. Bitwig's own Paste Time does nothing there.
+* If you paste onto a time selection, the paste starts where the selection starts. The length of the selection makes no difference.
+* If a track you copied from is no longer in the project, or you copied from another project, Paste Time does nothing.
+* If the clipboard holds something other than time copied in the Arranger, Bitwig's own Paste Time runs on clip lanes.
+* Inserting and pasting are one Undo step, **Paste Time**.
+* **Cut Time** works exactly as it does in Bitwig.
+* The result is ordinary time and clips, so the project opens in Bitwig without this mod.

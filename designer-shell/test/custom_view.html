@@ -1,0 +1,108 @@
+<!doctype html>
+<!--
+  Custom views: the palette's Custom view menu lists the views the sheet offers (custom_views, from Edit Shell), not the
+  Add bar; picking one adds {"view": kind, "roles": {...: null}} with its roles in order, unassigned; the inspector has a
+  row per role, each assignable to a parameter or none, and reassigning follows; the preview draws its place with the
+  roles' parameters; a view the sheet doesn't list is drawn as missing; a bad view is an error, an unknown role parameter
+  leaves the role unassigned. Drives the real builder in a frame with its own fixture; the builder's saved state is put
+  back afterwards.
+
+  Laid out and opened as outline_drag.html. Result: the page title, CUSTOM_VIEW_TEST_PASS or CUSTOM_VIEW_TEST_FAIL, and
+  a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Custom view test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name, extra) => Object.assign({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" }, extra || {});
+  const VIEW = { kind: "test-levels-roles", label: "Test: levels and roles", mod: "custom-view-test", width: 140, height: 70, levels: ["input", "output"],
+    roles: [{ name: "Amount", hint: "continuous" }, { name: "Switch", hint: "toggle" }] };
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "Mix"), param(2, "Drive"), param(3, "Bypass", { steps: 2, step_names: ["Off", "On"], text: "Off" })], custom_views: [VIEW] };
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Custom view fixture", padding: 0, title: false,
+    columns: [{ items: [{ knob: "Mix" }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const load = async (f, s) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "custom-view-fixture.json", sheet: s || sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+  };
+
+  try {
+    await load(file);
+    let W = frame.contentWindow, D = W.document;
+    const items = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items;
+    const views = () => items().filter((x) => "view" in x);
+    const problems = () => [...D.querySelectorAll("#problems li")].map((l) => l.innerText.replace(/\s+/g, " "));
+    const pick = (t) => { const r = [...D.querySelectorAll(".picker-row")].find((e) => e.querySelector(".pt") && e.querySelector(".pt").textContent.trim() === t); if (!r) throw new Error("no " + t + " in the list"); r.dispatchEvent(new W.MouseEvent("mousedown", { bubbles: true, cancelable: true })); };
+
+    const buttons = [...D.querySelectorAll(".palette button")];
+    const menu = buttons.find((b) => /^Custom view/.test(b.textContent.trim()));
+    check(!!menu && !menu.dataset.add, "Custom view is a menu in the palette, not an Add button", menu ? menu.textContent : "none");
+    check(!buttons.some((b) => b.dataset.add === "view"), "views aren't on the Add bar");
+    // select the knob so the view goes after it in the column
+    const knobRow = [...D.querySelectorAll("#outline *")].find((e) => e.children.length === 0 && /Mix/.test(e.textContent));
+    if (knobRow) { knobRow.click(); await wait(200); }
+    menu.click(); await wait(200);
+    pick("Test: levels and roles"); await wait();
+    const v0 = views()[0];
+    check(v0 && v0.view === "test-levels-roles" && JSON.stringify(v0.roles) === JSON.stringify({ Amount: null, Switch: null }), "picking it adds the view with its roles, unassigned, in order", JSON.stringify(items()));
+    check(!problems().some((t) => /view|roles/.test(t)), "a new view has no problems", problems().join(" | "));
+
+    // the inspector: a row per role
+    const field = (re) => [...D.querySelectorAll("#inspector .field")].find((x) => re.test(x.querySelector("label") ? x.querySelector("label").innerText : x.innerText));
+    const fa = field(/^Amount/), fs = field(/^Switch/);
+    check(!!fa && !!fs && /continuous/.test(fa.innerText) && /toggle/.test(fs.innerText), "the inspector has a row per role, with its hint", [fa && fa.innerText, fs && fs.innerText].join(" / "));
+    check([...D.querySelectorAll("#inspector")].some((n) => /input and output levels/.test(n.innerText)), "it says the levels are supplied, nothing to assign");
+    const set = async (f, v) => { const s = f.querySelector("select"); s.value = v; s.dispatchEvent(new W.Event("change", { bubbles: true })); await wait(); };
+    await set(fa, "Mix");
+    check(views()[0].roles.Amount === "Mix" && views()[0].roles.Switch === null, "a role is assigned to a parameter", JSON.stringify(views()[0].roles));
+    await set(field(/^Amount/), "Drive");
+    check(views()[0].roles.Amount === "Drive", "reassigning the role follows", JSON.stringify(views()[0].roles));
+    await set(field(/^Switch/), "Bypass");
+    await set(field(/^Amount/), "");
+    check(views()[0].roles.Amount === null && views()[0].roles.Switch === "Bypass", "none unassigns a role; several roles are kept apart", JSON.stringify(views()[0].roles));
+
+    // the preview
+    const place = [...D.querySelectorAll(".pv-empty")].find((n) => /Test: levels and roles/.test(n.textContent));
+    check(!!place && /Switch: Bypass/.test(place.textContent) && /Amount: none/.test(place.textContent) && place.style.width === "140px", "the preview shows its place, size and roles", place ? place.textContent + " " + place.style.width : "none");
+
+    // a sheet without the view: missing, a warning-free layout still; bad items are errors
+    const later = JSON.parse(JSON.stringify(file));
+    later.columns[0].items.push({ view: "test-levels-roles", roles: { Amount: "Nope", Switch: null } }, { view: "", roles: { A: 3 } });
+    const noViews = Object.assign({}, sheet, { custom_views: [] });
+    await load(later, noViews); W = frame.contentWindow; D = W.document; await wait(300);
+    const miss = [...D.querySelectorAll(".pv-empty")].find((n) => /missing: test-levels-roles/.test(n.textContent));
+    check(!!miss, "a view the sheet doesn't offer is drawn as missing");
+    check(problems().some((t) => /Nope/.test(t)), "an unknown role parameter is reported", problems().join(" | "));
+    check(problems().some((t) => /no view chosen/.test(t)) && problems().some((t) => /a role is a parameter reference, null, or \{param, min, max, scale\}/.test(t)), "an empty view and a bad role are errors", problems().join(" | "));
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "CUSTOM_VIEW_TEST_FAIL" : "CUSTOM_VIEW_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

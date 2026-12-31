@@ -1,5 +1,5 @@
 {
   "release": 21,
   "kit": true,
-  "classpath_mods": ["piano-roll-framework@0.1.0-dev.11", "mpe-overlap-to-pitch-slide@0.3.0-dev.1"]
+  "classpath_mods": ["piano-roll-framework@0.2.0-dev.1", "mpe-overlap-to-pitch-slide@0.3.0-dev.4"]
 }

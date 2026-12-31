@@ -1,0 +1,111 @@
+<!doctype html>
+<!--
+  The option list (Panels.options: Bitwig's button group chooser): a button per option, the current one lit, stacked
+  (the default) or side by side, each button its share of the list's size with the style's spacing between (-1 for
+  Bitwig's default: neighbours share a border); options from choices, step names or numbered steps; the inspector's
+  fields; refusals as the framework's. Drives the real builder in a frame (1500 wide); the builder's saved state is put
+  back afterwards. Result: the page title, OPTION_LIST_TEST_PASS or OPTION_LIST_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Option list test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [{ index: 1, id: "PID1", name: "Taps", value: 0, text: "2", steps: 2, step_names: ["2", "3"], min_text: "2", max_text: "3" },
+      { index: 2, id: "PID2", name: "Mix", value: 0.8, text: "80 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" },
+      { index: 3, id: "PID3", name: "Mode", value: 1 / 3, text: "B", steps: 4, step_names: [], min_text: "A", max_text: "D" }] };
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Option list fixture", padding: 0, title: false,
+    columns: [{ items: [{ options: "Taps", width: 40, height: 40 }, { options: "Mix", choices: [["Dry", 0], ["Half", 0.5], ["Wet", 1]], direction: "horizontal", width: 90, height: 18, label: false },
+      { options: "Mode", label: false }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  localStorage.setItem(KEY, JSON.stringify({ file, fileName: "options-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+  frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  await wait(900);
+
+  try {
+    const W = frame.contentWindow, D = W.document, PPB = W.PPB, T = W.EditorCore.theme;
+    const saved = () => JSON.parse(W.localStorage.getItem(KEY)).file;
+    const item = (i) => saved().columns[0].items[i];
+    const field = (label, tag) => [...D.getElementById("inspector").querySelectorAll(".field")].filter((f) => {
+      const l = f.querySelector(":scope > label");
+      return l && l.textContent.trim().toLowerCase() === label;
+    }).map((f) => f.querySelector(tag)).find(Boolean);
+    const select = async (i) => { D.querySelector(`#outline [data-path='${JSON.stringify(["columns", 0, "items", i])}']`).click(); await wait(); };
+    const choose = async (label, value) => { const s = field(label, "select"); s.value = value; s.dispatchEvent(new W.Event("change", { bubbles: true })); await wait(); };
+    const type = async (label, value) => { const s = field(label, "input"); s.value = value; s.dispatchEvent(new W.Event("input", { bubbles: true })); s.dispatchEvent(new W.Event("change", { bubbles: true })); await wait(); };
+    const errors = (f) => PPB.validate(f, sheet).filter((q) => q.level === "error").map((q) => q.message);
+    const lists = () => [...D.querySelectorAll(".pv-options")];
+    const cells = (l) => [...l.querySelectorAll(".pv-button")].map((b) => {
+      const s = W.getComputedStyle(b);
+      return { text: b.textContent, on: b.classList.contains("on"), w: s.width, h: s.height, mt: s.marginTop, ml: s.marginLeft, borderless: b.classList.contains("borderless") };
+    });
+
+    check(!errors(file).length, "the fixture (a stacked list on step names, a row on choices, a list on numbered steps) has no errors", errors(file).join(" | "));
+    const add = [...D.querySelectorAll("button")].map((b) => b.textContent.trim());
+    check(add.includes("Option list"), "the palette offers Option list", add.filter((t) => /Option|Dropdown/.test(t)).join(","));
+
+    let c = cells(lists()[0]);
+    check(lists()[0].classList.contains("stacked") && c.length === 2 && c[0].text === "2" && c[1].text === "3" && c[0].on && !c[1].on,
+      "stacked by default: a button per step name, the current one lit", JSON.stringify(c));
+    check(c[0].w === "40px" && c[0].h === "20px" && c[1].h === "20px" && c[1].mt === "-1px" && lists()[0].style.height === "40px",
+      "each button its share of the 40 high list ((40 + 1) / 2 = 20), neighbours sharing a border (-1)", JSON.stringify(c));
+    const lit = W.getComputedStyle(D.querySelector(".pv-options .pv-button.on")).backgroundColor, unlit = W.getComputedStyle(D.querySelector(".pv-options .pv-button:not(.on)")).backgroundColor;
+    const tog = (on) => { const b = W.EditorCore.draw.toggle("x", { on, height: 18, font: { css: "" } }); D.body.append(b); const v = W.getComputedStyle(b).backgroundColor; b.remove(); return v; };
+    check(lit === tog(true) && unlit === tog(false) && lit !== unlit, "lit and unlit as Bitwig's Default buttons (the toggle's)", lit + " / " + unlit);
+
+    c = cells(lists()[1]);
+    check(!lists()[1].classList.contains("stacked") && c.map((x) => x.text).join() === "Dry,Half,Wet" && c[2].on && !c[0].on && c[0].w === "30px" && c[0].h === "18px" && c[1].ml === "-1px",
+      "a row on choices: the nearest lit, (90 + 2) / 3 = 30 wide each", JSON.stringify(c));
+    c = cells(lists()[2]);
+    check(c.map((x) => x.text).join() === "1,2,3,4" && c[1].on && c[0].w === "40px" && c[0].h === T.sizes.row + "px",
+      "numbered steps without names; no size: 40 wide, Bitwig's row height", JSON.stringify(c) + " row " + T.sizes.row);
+
+    await select(0);
+    check(!!field("direction", "select") && !!field("style", "input") && !!field("label", "input, select"), "the inspector: direction, style, label (and choices)", "");
+    await choose("direction", JSON.stringify("horizontal"));
+    c = cells(lists()[0]);
+    check(item(0).direction === "horizontal" && !lists()[0].classList.contains("stacked") && c[0].w === "20px" && c[0].h === "40px" && c[1].ml === "-1px",
+      "horizontal: side by side, each (40 + 1) / 2 = 20 wide", JSON.stringify(c));
+    await type("style", "Borderless Big");
+    c = cells(lists()[0]);
+    check(item(0).style === "Borderless Big" && c[0].w === "18px" && c[1].ml === "3px" && c[0].borderless, "Borderless Big: 3 apart ((40 - 3) / 2 = 18), its borderless buttons", JSON.stringify(item(0)) + " " + JSON.stringify(c));
+
+    await choose("kind", "slider");
+    check(item(0).slider === "Taps" && item(0).direction === "vertical", "an option list changed to the fader: upright (its own direction)", JSON.stringify(item(0)));
+    await choose("kind", "options");
+    check(item(0).options === "Taps" && !("direction" in item(0)), "and back: no direction left (stacked, the default)", JSON.stringify(item(0)));
+
+    const bad = JSON.parse(JSON.stringify(file));
+    bad.columns[0].items.push({ options: "Mix" }, { options: "Taps", look: "white" }, { options: "Taps", direction: "up" }, { toggle: "Taps", direction: "vertical" });
+    const e = errors(bad).join(" | ");
+    check(/option list on it needs "choices"/.test(e) && /look is for a number/.test(e) && /direction must be one of/.test(e) && /direction is for a slider or an option list/.test(e),
+      "refused as the framework refuses them", e);
+    const alt = { match: file.match, columns: [{ items: [{ options: "Taps", alternatives: [{ when: { param: "Mode", range: [0.5, 1] }, bind: "Mix", choices: [["Dry", 0], ["Wet", 1]] }] }] }] };
+    check(!errors(alt).length, "alternatives with their own choices, as on a dropdown", errors(alt).join(" | "));
+  } catch (e) {
+    check(false, "the test ran", String(e && e.stack || e));
+  }
+  if (kept !== null) localStorage.setItem(KEY, kept); else localStorage.removeItem(KEY);
+  document.title = failed ? "OPTION_LIST_TEST_FAIL" : "OPTION_LIST_TEST_PASS";
+  out.textContent = document.title + "\n" + lines.join("\n");
+})();
+</script>
+</body>
+</html>

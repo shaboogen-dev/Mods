@@ -1,35 +1,38 @@
 # Device: More Remote Control Pages
 
-For Bitwig 6.1.4 (Windows x64). Needs **Framework: Inspector** 0.3.0 or later.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: configurable-remote-control-pages
+>
+> **Prerequisites**: **Framework: Inspector** 0.3.0-dev.1 or later.
 
-Shows 1, 2 or 3 of a device's Remote Controls pages side by side, set per device.
+## What does this do?
 
-## Using it
+Bitwig shows one page of a device's Remote Controls at a time.
 
-Select a device. At the end of the **Device** block in the Device Inspector, **Remote Pages Visible** sets how many pages its Remote Controls panel shows: 1 (Bitwig's own view, the default), 2 or 3.
+**Device: More Remote Control Pages** can show two or three pages side by side. You choose how many for each device.
 
-- The panel updates as soon as the value changes.
-- The pages are shown in blocks, in the order of Bitwig's Pages menu: with 2 pages, pages 1–2, then 3–4, and so on. Choosing a page in the Pages menu shows the block it belongs to.
-- **Previous** and **Next** move by a whole block.
-- A last block with fewer pages is filled with empty space the size of a page, so the pages keep their size.
-- Each page is drawn by Bitwig itself, as in Bitwig's own one-page view.
-- The value is saved with the project.
+## How do you use it?
 
-Works with Bitwig's devices and with plug-ins.
+1. Select a device.
+2. In the Device Inspector, find **Remote Pages Visible** at the end of the **Device** block.
+3. Set it to **1**, **2** or **3**. The default is 1, which is Bitwig's own view.
 
-## With other mods
+The Remote Controls panel changes straight away. It works with Bitwig's devices and with plug-ins.
 
-- **Device: Always Show Remote Control Page Buttons**: works alongside; Previous and Next move by a block.
-- **Device: Randomise Remote Controls**: randomises every page shown, not only the first.
+## Things to note
+
+* Pages are shown in sets, in the order of Bitwig's Pages menu. With two pages visible, you see pages 1 and 2, then 3 and 4, and so on. Choosing a page in the menu shows the set it is in.
+* The **Previous** and **Next** buttons move by a whole set. This is also the case with **Device: Always Show Remote Control Page Buttons**.
+* If the last set isn't full, the rest of it is left empty, so that the pages don't change size.
+* With **Device: Randomise Remote Controls**, every page you can see is randomised, not just the first.
+* The number of pages is saved in your project. The project still opens in Bitwig without the mod, where each device shows one page.
+* Changing the number of pages can't be undone with Undo. Set it back in the Inspector instead.
 
 ## For other mods
 
-```text
-com.bitwig.mods.remotecontrols.ConfigurableRemoteControlPages
-    getVisiblePageCount(Object device)   // 1 to 3
-```
+`patchbay.mods.configurable_remote_control_pages.ConfigurableRemoteControlPages.getVisiblePageCount(Object device)` returns how many pages a device shows, from 1 to 3.
 
-## Notes
-
-- The value is stored as a device property with ID 16001 in Bitwig's device schema.
-- Failures are logged once each (`[configurable-remote-control-pages] ...`) and the panel falls back to Bitwig's one-page view.
+The value is stored as a property of the device with ID 16001, which no other mod should use for its own.

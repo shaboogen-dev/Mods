@@ -2,25 +2,40 @@
   "manifest_version": 2,
   "mod": {
     "id": "notification-history",
-    "name": "Notifications: History",
-    "version": "0.1.0-dev.1",
+    "name": "Notifications: Adjustments",
+    "version": "1.0.0",
     "author": "shaboogen",
     "description": "Clicking the notification dot opens a panel with the live entries and everything shown earlier in this session. Right-click the dot to show or hide the notification overlay",
-    "area": "Notifications"
+    "area": "Notifications",
+    "documentation": "readme"
   },
   "built_against": {
     "bitwig_version": "6.1.4",
     "platform": "windows",
     "architecture": "x64"
   },
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
   "requires": [
-    { "id": "notifications-framework", "min_version": "0.3.0-dev.1" }
+    { "id": "notifications-framework", "min_version": "0.3.0-dev.1" },
+    { "id": "preferences-composition-framework", "min_version": "1.0.0" }
   ],
   "registrations": [
     {
       "id": "notification-centre",
       "consumer": "notifications-framework",
       "descriptor": "notification-centre.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
       "jar": "helper.jar"
     }
   ]

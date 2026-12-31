@@ -1,39 +1,37 @@
 # Browser: Add to Drum Machine
 
-For Bitwig 6.0 to 6.1.4, on Windows, macOS and Linux. Needs Framework: Actions and Menus.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: add-to-drum-machine
+>
+> **Prerequisites**: **Framework: Actions and Menus** 0.7.0-dev.3 or later.
 
-Adds a row, **Add to Drum Machine**, to the right-click menu of results in the side browser. It puts the selected results on pads of the selected track's Drum Machine. There are no settings, and it shows no message: the browser's selection, the Device Panel and the pad view stay as they are.
+## What does this do?
 
-## Where the row appears
+**Browser: Add to Drum Machine** takes the samples, instruments and presets you have selected in the side browser and puts each one on its own empty pad of the selected track's Drum Machine, all in one go. If the track doesn't have a Drum Machine, it makes one.
 
-Only in the side browser, only when the selected track is an instrument or hybrid track, and only on:
+## How do you use it?
 
-- samples and multisamples
-- Bitwig instrument devices and instrument presets
-- plug-in instruments and plug-in instrument presets
+1. Select an instrument track or a hybrid track.
+2. Select one or more results in the side browser.
+3. Right-click one of them and choose **Add to Drum Machine**.
 
-It isn't offered on the Drum Machine device or on a preset of it, so Drum Machines don't end up inside each other. If a selection also holds other results, such as effects, those are left out.
+**Add to Drum Machine** is also an action in the **Browser** category, so you can run it from the Commander or assign a shortcut to it in **Settings > Shortcuts**. It doesn't have a shortcut by default. It adds whatever is selected in the side browser, and does nothing if the side browser is closed.
 
-## Shortcut and Commander
+## Things to note
 
-The same action, **Add to Drum Machine**, can be assigned a shortcut in Settings > Shortcuts and run from the Commander; both list it under Browser. It adds what's selected in the side browser of that window, by the rules on this page, with the same results left out. If the side browser is closed, or nothing suitable is selected, it does nothing.
-
-## What it does
-
-- **The track has a Drum Machine:** the first one at the top level of the track gets the content. Drum Machines inside layers or pads don't count.
-- **The track has no Drum Machine:** a new one is made, holding all the content. If the track has another instrument, the new Drum Machine replaces it, as an insert from the browser does.
-
-Each result goes on its own empty pad, in order. A pad with an empty chain counts as empty.
-
-| Selected | Pads used |
-|---|---|
-| Up to 92 results | From C1 (note 36) upward |
-| More than 92 results | From C-2 (note 0) upward |
-
-If there aren't enough empty pads for the whole selection in that range, nothing is added.
-
-One use is one Undo step, however many results are selected. If a result can't be loaded, the others are still added.
-
-## Log
-
-Failures (a result that can't be loaded, a pad that stays empty) are written to the log as `[add-to-drum-machine]` lines.
+* These can be added:
+  * samples (each in its own Sampler) and multisamples
+  * Bitwig's instruments and their presets
+  * plug-in instruments and their presets.
+* Anything else in the selection, such as an effect, is left out. So are the Drum Machine and its presets, so that Drum Machines don't end up inside each other. A plug-in preset is also left out if Bitwig's browser doesn't know that it belongs to an instrument.
+* Pads are filled in order, starting at **C1**. If you select more than 92 results, they start at **C-2** instead. Pads that already hold something are skipped.
+* If there aren't enough empty pads for the whole selection, nothing is added.
+* If the track has several Drum Machines, the first one is used. Drum Machines inside layers or other pads don't count.
+* If the track has no Drum Machine but does have another instrument, the new Drum Machine replaces that instrument, just as inserting one from the browser does.
+* The menu entry doesn't show on other kinds of tracks or on a frozen track, and it isn't in the pop-up browser.
+* However many results you add, it is one Undo step.
+* If a result can't be loaded, the others are still added. The reason is in the log.
+* There are no settings, and no message is shown.

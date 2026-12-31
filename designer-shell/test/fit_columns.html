@@ -1,0 +1,161 @@
+<!doctype html>
+<!--
+  Dragging a pinned column's divider wider, with unpinned columns beside it already as narrow as what stands in them
+  lets them be (the user's big-knob layout, 6 Dec). Fit to columns: the column and the layout grow, the other columns
+  keep their sizes; dragged back, the layout narrows. A fixed width: the same drag is refused (the column keeps its
+  pin). Pinning the column wider by its field, and Add Column, grow the layout too. Drives the real builder in a frame
+  with its own fixture; the builder's saved state is put back afterwards.
+
+  Laid out and opened as outline_drag.html (designer-shell/{builder,test} beside plugin-panels-framework/builder and editor-server-framework/core,
+  served over http; ?builder=<url> for another copy). Result: the page title, FIT_COLUMNS_TEST_PASS or
+  FIT_COLUMNS_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fit to columns test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name) => ({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" });
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: ["A", "B", "C", "D", "E"].map((n, i) => param(i + 1, n)) };
+  // Band 1: column 1 (A, unpinned), column 2 (B, a big knob, pinned 90), column 3 (C, pinned 60), column 4 (D, unpinned);
+  // band 2: one knob E in two columns
+  const knob = (n, size, x, sec) => ({ knob: n, size, width: size + 20, x, y: 9, section: sec });
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Fit columns fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [knob("A", 34, 4, "c1r1"), knob("B", 60, 66, "c2r1"), knob("C", 34, 160, "c3r1"), knob("D", 34, 222, "c4r1"), knob("E", 20, 4, "b2c1r1")],
+      width: 290, height: 209, sections: { bands: [
+        { columns: [{ rows: [1] }, { rows: [1], pin: 90 }, { rows: [1], pin: 60 }, { rows: [1] }] },
+        { columns: [{ rows: [1] }, { rows: [1] }] },
+      ] } }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const load = async (f) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "fit-columns-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+  };
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+
+  try {
+    await load(file);
+    let W = frame.contentWindow, D = W.document;
+    const canvasOf = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0]; // the page's canvas: {canvas, width, height, sections}
+    const band1 = () => canvasOf().sections.bands[0].columns;
+    const toasts = [];
+    const watch = () => new W.MutationObserver(() => D.querySelectorAll("[class*=toast]").forEach((e) => { const t = e.innerText.trim(); if (t && !toasts.includes(t)) toasts.push(t); }))
+      .observe(D.body, { subtree: true, childList: true, characterData: true });
+    watch();
+    /** Band 1's column dividers' grips, left to right. */
+    const grips = () => [...D.querySelectorAll(".pv-section-grip.x")].filter((g) => g.dataset.band === "0").sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x);
+    /** Pixels per layout unit on the preview: column 2's width drawn over its size. */
+    const perUnit = () => { const g = grips(); return (g[1].getBoundingClientRect().x - g[0].getBoundingClientRect().x) / (band1()[1].pin || band1()[1].size); };
+    /** Drags band 1's divider `k` (after column k + 1) by `units`. */
+    const dragDivider = async (k, units) => {
+      const g = grips()[k], r = g.getBoundingClientRect(), x0 = r.x + r.width / 2, y = r.y + r.height / 2, px = perUnit();
+      g.dispatchEvent(new W.PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: x0, clientY: y, button: 0, pointerId: 1 }));
+      for (let s = 1; s <= 6; s++) { W.dispatchEvent(new W.PointerEvent("pointermove", { bubbles: true, clientX: x0 + (units * px * s) / 6, clientY: y, pointerId: 1 })); await wait(40); }
+      W.dispatchEvent(new W.PointerEvent("pointerup", { bubbles: true, clientX: x0 + units * px, clientY: y, pointerId: 1 }));
+      await wait();
+    };
+    /** Band 1's column widths as the Outline lists them ("column 2 90 wide"): a fixed width stores no size on an unpinned column. */
+    const sizes = () => {
+      const out = [];
+      for (const e of D.querySelectorAll("#outline .on-row")) {
+        const t = e.innerText.replace(/\s+/g, " "), m = /^column \d+ (\d+) wide/.exec(t);
+        if (/^band 2/.test(t)) break;
+        if (m) out.push(+m[1]);
+      }
+      return out;
+    };
+
+    const fresh = async (f) => { await load(f); W = frame.contentWindow; D = W.document; watch(); toasts.length = 0; };
+    /** Band 1's Outline row for column `col`, once the Outline lists it. */
+    const columnRow = async (col) => {
+      for (let t = 0; t < 30; t++) {
+        const r = [...D.querySelectorAll("#outline .on-row")].find((e) => new RegExp(`^column ${col} `).test(e.innerText.replace(/\s+/g, " ")));
+        if (r) return r;
+        await wait(100);
+      }
+      throw new Error(`the Outline lists no column ${col}`);
+    };
+    const pinField = async (col, v) => {
+      (await columnRow(col)).click();
+      await wait();
+      const f = [...D.querySelectorAll("#inspector .field")].find((x) => /pinned width/.test(x.innerText)).querySelector("input");
+      f.focus(); f.value = String(v); f.dispatchEvent(new W.Event("input", { bubbles: true }));
+      f.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); f.blur();
+      await wait();
+    };
+    const KNOB = 54; // a size-34 knob's width: what an unpinned column with one in it needs at least
+
+    // fit to columns: column 3 (pinned 60) dragged 40 wider; columns 1, 2 unchanged, column 4 still holds its knob
+    const w0 = canvasOf().width, s0 = sizes();
+    await dragDivider(2, 40);
+    const w1 = canvasOf().width, s1 = sizes();
+    check(band1()[2].pin >= 95 && w1 >= w0 + 35 && s1[0] === s0[0] && s1[1] === s0[1] && s1[3] >= KNOB && !toasts.length,
+      "fit to columns: a pinned column dragged wider grows the layout", `pin ${s0[2]} -> ${band1()[2].pin}, width ${w0} -> ${w1}, columns ${s0} -> ${s1}${toasts.length ? ", " + toasts.join(" | ") : ""}`);
+    const pinWide = band1()[2].pin;
+    await dragDivider(2, -30);
+    const w2 = canvasOf().width;
+    check(band1()[2].pin < pinWide && w2 <= w1 - 25 && sizes()[3] >= KNOB, "fit to columns: dragged back, the layout narrows", `width ${w1} -> ${w2}, pin ${band1()[2].pin}`);
+
+    // column 2 (pinned 90) dragged wider: the pinned column 3 after it keeps its pin, the layout grows
+    await fresh(file);
+    const wb = canvasOf().width;
+    await dragDivider(1, 20);
+    check(band1()[1].pin >= 105 && band1()[2].pin === 60 && canvasOf().width >= wb + 15 && !toasts.length, "fit to columns: a pinned column after it keeps its pin", `column 2 ${band1()[1].pin}, column 3 ${band1()[2].pin}, width ${wb} -> ${canvasOf().width}`);
+
+    // pinning by the field: column 3 pinned 120 grows the layout
+    await fresh(file);
+    const wf = canvasOf().width;
+    await pinField(3, 120);
+    check(band1()[2].pin === 120 && canvasOf().width >= wf + 55 && !toasts.length, "fit to columns: pinning a column wider by its field grows the layout", `pin ${band1()[2].pin}, width ${wf} -> ${canvasOf().width}${toasts.length ? ", " + toasts.join(" | ") : ""}`);
+
+    // Add Column on band 1 grows it too
+    await fresh(file);
+    (await columnRow(4)).click(); await wait();
+    const n0 = band1().length, wa = canvasOf().width, add = [...D.querySelectorAll(".outline-panel h2 button")].find((x) => /Column/.test(x.textContent));
+    add.click(); await wait();
+    check(band1().length === n0 + 1 && canvasOf().width > wa && !toasts.length, "fit to columns: Add Column grows the layout", `${n0} -> ${band1().length} columns, width ${wa} -> ${canvasOf().width}`);
+
+    // a fixed width as wide as the fitted layout: the drag stops within the room, the width stays
+    const fixed = JSON.parse(JSON.stringify(file));
+    await fresh(file);
+    fixed.width = canvasOf().width; // padding 0: the layout's fixed width is the page's
+    await fresh(fixed);
+    const w3 = canvasOf().width;
+    await dragDivider(2, 40);
+    check(band1()[2].pin < 100 && canvasOf().width === w3 && sizes()[3] >= KNOB && sizes()[0] >= KNOB, "fixed width: the drag stops where the other columns reach what stands in them", `pin 60 -> ${band1()[2].pin}, width ${w3} -> ${canvasOf().width}, columns ${sizes()}`);
+    // and pinning it past the room by its field, which would push one item over another, is refused, naming the item in the way
+    await fresh(fixed);
+    await pinField(3, 200);
+    const said = toasts.join(" | ");
+    check(band1()[2].pin === 60 && /Can't do that: the knob [AB] is in the way/.test(said), "fixed width: pinning a column so wide that items would overlap is refused, naming the item", said || "no message");
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "FIT_COLUMNS_TEST_FAIL" : "FIT_COLUMNS_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

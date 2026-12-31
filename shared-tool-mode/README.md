@@ -1,28 +1,29 @@
 # Panel: Shared Tool Mode
 
-Choose a tool in one editor and every other editor switches to it too: the arranger and each Detail Editor mode (piano roll, drum editor, audio editor, automation editor, comping editor). It covers the pointer, time selection, pencil, spray, knife, eraser, audition and step input tools, however you choose them: the tool buttons, the tool shortcuts and Commander, or holding a tool's key to use it for a moment (when you let go, every editor goes back to the previous tool together).
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: shared-tool-mode
+>
+> **Prerequisites**: **Framework: Settings** 1.0.0 or later.
 
-The clip launcher has no tools of its own, so nothing changes there.
+## What does this do?
 
-## Several windows and display profiles
+In Bitwig, the Arranger and each of the Detail Editor's modes keep their own tool. Choosing the pencil in the piano roll leaves the Arranger on whatever it was using before.
 
-Bitwig keeps one set of editors per display profile (Settings > User Interface > Display profile), and every window of a profile shows the same ones. With a Dual or Triple monitor profile, choosing a tool in one window sets it in the editors of every window. The mod also sets it in the project's other display profiles, so switching profile keeps the tool you chose. A profile the project has never been opened with starts with Bitwig's default tool, the pointer.
+**Panel: Shared Tool Mode** makes them all follow each other. Choose a tool in one editor and the Arranger, piano roll, drum editor, audio editor, automation editor and comping editor all switch to it.
 
-## Tools an editor doesn't have
+## How do you use it?
 
-Step input is only in the piano roll and the drum editor. Choosing it there leaves the other editors on the tool they had. Every other tool is in every editor.
+* Choose a tool the way you normally would: with the tool buttons, a shortcut or the Commander.
+* Holding a tool's key to use it for a moment works too. When you let go, every editor goes back to the previous tool together.
+* To turn it off, go to **Settings > Patchbay > Shared Tool Mode > Same tool in every editor**. This is on by default, and a change applies at once. While it's off, each editor keeps its own tool, as it does without the mod.
 
-## What it leaves alone
+## Things to note
 
-- Opening a project: each editor starts with the tool saved in the project, as in Bitwig without the mod. The tools come together the next time you choose one.
-- Tools inside devices (for example drawing in a device's own editor) are not editor tools and are left alone.
-
-## Setting
-
-Settings > Mods > Shared Tool Mode > **Same tool in every editor** (on by default). Turn it off and each editor keeps its own tool, as in Bitwig without the mod.
-
-## Needs
-
-- Framework: Settings (`preferences-composition-framework`)
-
-Install it next to this mod.
+* It covers the pointer, time selection, pencil, spray, knife, eraser, audition and step input tools.
+* Step input only exists in the piano roll and the drum editor. Choosing it leaves the other editors on the tool they had.
+* Opening a project doesn't change its tools. Each editor starts with the tool saved in the project, and they come together the next time you choose one.
+* The tool is shared between every window, and between the display profiles the project has been used with. A profile the project hasn't been opened with yet starts on Bitwig's default tool.
+* The Clip Launcher has no tools of its own, so nothing changes there. Tools inside a device's own editor are left alone as well.

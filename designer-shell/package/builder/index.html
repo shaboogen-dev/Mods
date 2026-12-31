@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Designer: Shell</title>
+<script>
+  // The shared editor core, in Framework: Editor Server's folder: served beside this mod's pages; opened any other way
+  // (from disk, a web host), in that mod's folder beside this one, as in an install.
+  var EDITOR_CORE = location.protocol === "http:" && /^\/[0-9a-f]{32}\//.test(location.pathname) ? "../editor-server-framework/" : "../../editor-server-framework/core/";
+  document.write('<link rel="stylesheet" href="' + EDITOR_CORE + 'core.css">');
+  // The Shell-control kit (the shell format, its checks, the preview, the controls' inspector), in Framework: Shell's
+  // folder: served beside this mod's pages; opened any other way, in that mod's folder beside this one.
+  var SHELLS = location.protocol === "http:" && /^\/[0-9a-f]{32}\//.test(location.pathname) ? "../plugin-panels-framework/" : "../../plugin-panels-framework/builder/";
+  document.write('<link rel="stylesheet" href="' + SHELLS + 'builder.css">');
+</script>
+</head>
+<body>
+<dialog id="paste-dialog">
+  <form method="dialog">
+    <h2>Paste a parameter sheet or a layout</h2>
+    <textarea id="paste-text" spellcheck="false" placeholder='{ "sheet": "plugin-panels-parameter-sheet", ... }  or  { "match": { ... }, ... }'></textarea>
+    <p id="paste-msg" class="muted"></p>
+    <div class="dialog-tools"><button value="cancel">Cancel</button><button id="paste-load" value="default" class="primary">Load</button></div>
+  </form>
+</dialog>
+
+<dialog id="basics" class="basics">
+  <form method="dialog">
+    <h2>Basics</h2>
+    <h3>Units</h3>
+    <p>Every size in a layout is in <b>layout units</b>, Bitwig's own. Bitwig draws a unit as <span id="bx-scale-px"></span> screen pixels at your UI scale (<span id="bx-scale"></span>), so a layout looks the same at any scale. The preview draws at that scale too.</p>
+    <h3>Height: fixed by Bitwig, the one real limit</h3>
+    <p>Every device in the chain has the same height. Here it is <b><span id="bx-avail"></span> units</b> (what the framework logs as <i>height available</i> in Bitwig's log; set another under Available). Bitwig's plug-in toolbar takes <span id="bx-toolbar"></span> of it unless <code>"toolbar": false</code>, leaving <b><span id="bx-usable"></span></b> for the layout. A taller layout is zoomed down to the largest of Bitwig's zoom steps at which it fits, but not below <span id="bx-minzoom"></span>: the steps at this UI scale are <span id="bx-steps"></span>. So at most <span id="bx-maxlayout"></span> units of layout fit, and beyond that the bottom is cut off. Put controls side by side in rows to keep a layout short.</p>
+    <p>The layout's height, top to bottom: padding (<span id="bx-pad"></span>), the title line (the plug-in's name and, with pages, the page tabs, Bitwig's row height <span id="bx-row"></span>; leave it out with <code>"title": false</code>), a gap of <span id="bx-pgap"></span>, the columns (as tall as the tallest), the footer gap and footer row, then 4 units of the framework's spacing and the bottom padding.</p>
+    <h3>Width: free</h3>
+    <p>There is no maximum width: the framework sets the device body to exactly the layout's width, and the device chain scrolls sideways. The width is <code>width</code> if you give one, else the sum of the columns' widths, gaps and padding when every column has a width, else what the content needs.</p>
+    <h3>Columns, rows and cells</h3>
+    <ul>
+      <li><b>Columns</b> sit left to right, <span id="bx-lgap"></span> apart (<code>gap</code>); a divider goes in the middle of its gap. Items in a column are <span id="bx-cgap"></span> apart. A column with a <code>width</code> is exactly that wide and centres its items; without one it is as wide as its widest item.</li>
+      <li><b>Rows</b> put items side by side, <span id="bx-rgap"></span> apart. A row with a fixed width (its own, or its column's) shares it in equal cells.</li>
+      <li><b>Knobs</b> at a theme size are Bitwig's knob (<span id="bx-knob"></span>) with the label above and the value under it, <span id="bx-line"></span> apart; a label is its font's height (Default: <span id="bx-label"></span>). A knob with a number <code>size</code> is a fixed cell: its label line, the knob at exactly that size, and its value line, as wide as its cell. The <b>label line's height comes from its font, not from the knob's size</b>: a 65 knob and a 34 knob in Default have the same label line (<span id="bx-label2"></span>), unless the layout sets <code>label_height</code>. So a knob's ring starts that label line plus <span id="bx-line2"></span> below the cell's top, plus the ring's small inset in the knob's box. Select an item to see these edges as guides with their exact heights, and use <b>Align</b> in the inspector to line one item up with another.</li>
+      <li>A <code>background</code> on an item fills the item's own box and takes no room. On a column it adds <span id="bx-bg"></span> units of padding around the column.</li>
+    </ul>
+    <h3>min_resolved</h3>
+    <p>A reference to a parameter the plug-in doesn't have makes the whole layout fall back to Bitwig's own page. <code>"min_resolved": 80</code> lets 80% of references be enough: the items whose parameter is missing are left out (an envelope is drawn empty), and the layout falls back only when fewer match.</p>
+    <div class="dialog-tools"><button value="close" class="primary">Close</button></div>
+  </form>
+</dialog>
+
+<script>document.write('<script src="' + EDITOR_CORE + 'load.js"><\/script>');</script>
+<script>
+  if (window.EditorCore) ["layout.js", "theme.js", "preview.js", "inspector.js"].forEach(function (f) { document.write('<script src="' + SHELLS + f + '"><\/script>'); });
+  else document.write("<p>Designer: Shell needs Framework: Editor Server. Its folder, <code>editor-server-framework</code>, must be beside this mod's, as in Patchbay's <code>mods</code> folder.</p>");
+</script>
+<script>
+  if (window.EditorCore && window.PPBInspector) document.write('<script src="app.js"><\/script>');
+  else if (window.EditorCore) document.write("<p>Designer: Shell needs Framework: Shell (<code>plugin-panels-framework</code>). Its folder must be beside this mod's, as in Patchbay's <code>mods</code> folder.</p>");
+</script>
+</body>
+</html>

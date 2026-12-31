@@ -1,36 +1,54 @@
 # Browser: Pre-5.0 Style Side Browser
 
-A side browser in the style of Bitwig 4.x: a pane beside the results, where you choose what to browse, and a type column.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: pre-5-style-side-browser
+>
+> **Prerequisites**: **Framework: Browser** 0.3.0-dev.1 or later, and **Framework: Settings** 1.0.0 or later.
 
-- Mod ID: `pre-5-style-side-browser`
-- Built against Bitwig 6.1.4.
-- Needs Framework: Browser (`browser-framework`) 0.3.0-dev.1 and Framework: Settings 1.0.0 or later, which Patchbay ticks with it.
+## What does this do?
 
-## Turning it on
+Before Bitwig 5, the side browser had a pane where you chose what to browse, next to the results.
 
-Settings → Mods → Browser → **Browser view: Pre-5.0 Style Side Browser**. The browser rebuilds at once. **Standard** goes back to Bitwig's own side browser.
+**Browser: Pre-5.0 Style Side Browser** gives you a side browser in that style: a pane beside the results with tabs for packages, collections, kinds and locations, and a list of types below it to narrow the results further.
 
-## What it does
+## How do you use it?
 
-- **Header.** Bitwig's All Sources button, the search field and the tabs **PACKAGES / COLLECTIONS / BY KIND / LOCATIONS** (Bitwig's own tabs and labels) go across the whole browser. The filters that apply show below them as Bitwig's chips; a chip's X clears its filter.
-- **The pane** beside the results lists the chosen tab's sources in Bitwig's compact rows:
-  - Packages: the installed packages.
-  - Collections: Everything, Favorites, then your collections.
-  - By Kind: Bitwig's kinds (Instruments, Audio FX, Samples, ...), and kinds other mods add (Projects, with Browser: Enable Project File Filter).
-  - Locations: Bitwig's location tree, browsing Everything.
+Go to **Settings > Patchbay > Browser** and set **Browser view** to **Pre-5.0 Style Side Browser**. The browser changes straight away. Choose **Standard** to go back to Bitwig's own side browser.
 
-  Choosing a row narrows the results to it and shows a chip (Package, Collection, Kind or Location); the chip's X clears that tab's choice, and Everything in Collections clears Collections'. The tabs combine: a package, a kind and a location together show only what matches all three, and the type column narrows them further. The pane opens on the leftmost tab.
-- **Type column** at the bottom of the pane, Bitwig's own filter column: **Any, Instrument, Audio FX, Note FX, Samples** (audio files), **Other** (everything else: clips, multi-samples, templates, ...). Choosing one narrows the results; Any clears it. It shows no counts.
-- **All Sources button** at the left of the search field: opens Bitwig's All Sources view, where you create a collection (its Collections page, then Create Collection; the new collection joins the COLLECTIONS tab). The button closes it again. Choosing a source there browses that source, with no chip; choosing a row in the pane goes back to browsing everything.
-- **Hidden:** the Quick Sources toolbar, the source header and the filter area, which the pane replaces. Their shortcuts still work.
+### The tabs
 
-Settings → Mods → **Pre-5.0 Style Side Browser** has **Packages tab / Collections tab / By Kind tab / Locations tab**, to leave tabs out (with none on, Locations). Changing one rebuilds the browser while the view is chosen.
+Choose a row in the pane to narrow the results to it.
 
-## Width
+* **Packages** lists your installed packages.
+* **Collections** lists Everything, Favorites and your own collections.
+* **By Kind** lists Bitwig's kinds, such as instruments and samples, and any kinds that other mods add.
+* **Locations** is Bitwig's own location tree.
 
-Each column moves on its own, as Bitwig's panels do:
+The tabs work together. If you choose a package, a kind and a location, you only see what matches all three.
 
-- **The divider between the pane and the results** sets the pane's width. It is kept between launches and is the same in every project.
-- **The browser panel's outer edge** changes only the results; the pane keeps its width. Bitwig keeps the panel's width whatever the window's size and saves it in the project.
-- **Minimums:** the pane keeps at least 80 and the results 120 of Bitwig's layout units (about 120 and 180 px at 150 %). Dragging the panel's edge further, the pane gives way once the results are at their minimum; below half the two together Bitwig collapses the panel, as it does any panel.
-- **Starting width:** the pane starts at 110 units. Bitwig saves the panel's width in each project; a project that has none of its own (a new one, or one whose panel was never resized) opens at the width you last dragged the panel to, or 270 units before you ever have, as far as the window has room. A width saved in the project is kept.
+Each choice shows as a chip under the tabs. Click the **X** on a chip to clear it.
+
+### The types
+
+The list at the bottom of the pane has **Any**, **Instrument**, **Audio FX**, **Note FX**, **Samples** and **Other**, each with the number of results it would show. **Samples** is audio files. **Other** is everything that isn't an audio file, a device or a preset, such as clips, multisamples and templates. Choose **Any** to clear it.
+
+### The All Sources button
+
+The button to the left of the search field opens Bitwig's All Sources view, which is also where you create a collection. If you choose a source there that one of the tabs lists, the tab opens with it chosen. Any other source, such as File Browser, shows as it does in Bitwig.
+
+### Settings
+
+**Settings > Patchbay > Pre-5.0 Style Side Browser** has a tick box for each tab: **Packages tab**, **Collections tab**, **By Kind tab** and **Locations tab**. All of them are ticked by default. Untick the ones you don't want. If you untick all four, you get Locations.
+
+## Things to note
+
+* Installing the mod doesn't change the browser until you choose the view in Settings.
+* The pane opens on the first tab from the left.
+* While this view is in use, the Quick Sources toolbar, the source header and the filter area are hidden, as the pane takes their place. The shortcuts that choose a source still work.
+* Drag the divider between the pane and the results to resize the pane. Its width is remembered, and is the same in every project.
+* Drag the outer edge of the browser to resize the results. The pane keeps its width. Bitwig saves the width of the browser in each project. A project that has no width of its own opens at the width you last dragged the browser to, as far as the window has room.
+* The pane and the results each have a minimum width. If you drag the browser much narrower than the two together, Bitwig closes it, as it does with any panel.
+* If the pane doesn't make it onto the screen, the next launch goes back to **Standard**.

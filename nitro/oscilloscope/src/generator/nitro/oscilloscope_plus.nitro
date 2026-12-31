@@ -1,0 +1,212 @@
+component oscilloscope_plus
+{
+   // Oscilloscope+: an oscilloscope whose window is set in time or beats, whatever its size, and whose trigger
+   // restarts the sweep at its own sample, every time.
+   //
+   // Time mode: Framework: Nitro Devices' scope item draws. It reads Bitwig's oscilloscope atoms
+   // (oscilloscope_atom) from Java and keeps its own history. Eight atoms per signal take turns of TURN samples:
+   // input A of atom j carries the code word below, positive during turn j and negative otherwise, so it rises
+   // through 0 once a cycle, at the start of the atom's turn, which starts the atom's capture (its default trigger:
+   // A rising through 0). Input B carries the signal. An atom captures 675 samples, then waits until the item has
+   // taken the frame; with eight in turn, each has seven turns for that.
+   //
+   // The code word: 1 + position * 32 + flags, below 2^23, so a float holds it exactly. Position: this sample's
+   // number, modulo 2^18. Flags: bits 0-1 the triggers so far, modulo 4 (the item finds a trigger where it
+   // changes); bit 2 free running (Trigger In unplugged); bits 3-4 the signals to draw (1 signal 1, 2 signal 2,
+   // 3 both, 0 none: Pitch mode).
+   //
+   // Pitch mode: Bitwig's own scope atom OSC gets what Bitwig's Oscilloscope's programs send it in Pitch mode, and
+   // Bitwig's traces draw it.
+   //
+   // Lanes: the Grid's eight lanes hold four frames of a sample, left and right. As Bitwig's Oscilloscope, the
+   // signals are read from the first frame.
+
+   // Signal In 1: the last voice, the sum of all voices; Signal In 2: the same.
+   audio_inport f32<8> in1Last;
+   audio_inport f32<8> in1All;
+   audio_inport f32<8> in2Last;
+   audio_inport f32<8> in2All;
+   audio_inport f32<8> pitchInput;
+   audio_inport f32<8> triggerInput;
+   value_inport i32 voice;
+   value_inport bool stereo;
+   value_inport i32 mode;
+   value_inport bool triggerPlugged;
+   value_inport bool in1IsConnected;
+   value_inport bool in2IsConnected;
+
+   audio_outport f32 out1;
+   audio_outport f32 out2;
+   // Bitwig's atom OSC. (Starting values as Bitwig's Oscilloscope's.)
+   value_outport bool freeRunning = true;
+   event_outport void restartOut;
+   value_outport i32 periodOut = 16;
+   // Input A of the eight atoms of each signal.
+   audio_outport f32 code0;
+   audio_outport f32 code1;
+   audio_outport f32 code2;
+   audio_outport f32 code3;
+   audio_outport f32 code4;
+   audio_outport f32 code5;
+   audio_outport f32 code6;
+   audio_outport f32 code7;
+
+   const i32 TURN = 640;
+   const i32 ATOMS = 8;
+   const i32 POSITIONS = 262144;
+   // Bitwig's samples per point in Slow mode: OSC's period outside Pitch mode, where it isn't drawn.
+   const i32 SLOW = 480;
+
+   i32 position = 0;
+   i32 count = 0;
+   i32 turn = 0;
+   i32 inTurn = 0;
+   bool lastGate = false;
+   // Pitch mode: samples since the last trigger.
+   f64 cycle = 0;
+   i32 lastPeriod = -1;
+   bool lastFree = true;
+
+   // A pitch (octaves / 10 from C3) in Hz, as Bitwig's Oscilloscope computes it.
+   f32 hertz(f32 pitch)
+   {
+      return exp2(pitch * 10) * 261.6255653;
+   }
+
+   process
+   {
+      // Bitwig's signal choice: the last voice or all voices; stereo shows left and right of Signal In 1,
+      // otherwise each input's mid.
+      f32<8> a = in1Last;
+      f32<8> b = in2Last;
+      if (voice == 1)
+      {
+         a = in1All;
+         b = in2All;
+      }
+      f32 s1 = (a[0] + a[1]) / 2;
+      f32 s2 = (b[0] + b[1]) / 2;
+      if (stereo)
+      {
+         s1 = a[0];
+         s2 = a[1];
+      }
+      out1 = s1;
+      out2 = s2;
+
+      // Bitwig's atom: Pitch mode as Bitwig's Oscilloscope; otherwise free running at Slow's period, not drawn.
+      const bool pitchMode = mode == 1;
+      i32 period = SLOW;
+      if (pitchMode)
+      {
+         period = (fmax(1, 256 / hertz(pitchInput[0]))).i32;
+      }
+      if (period != lastPeriod)
+      {
+         lastPeriod = period;
+         send periodOut period;
+      }
+      const bool free = !pitchMode;
+      if (free != lastFree)
+      {
+         lastFree = free;
+         send freeRunning free;
+      }
+      const bool g = triggerInput[0] > 0.5;
+      if (pitchMode)
+      {
+         const f64 length = 48000.0 / (hertz(pitchInput[0])).f64;
+         if (cycle > length)
+         {
+            cycle = cycle - length;
+            send restartOut;
+         }
+         cycle = cycle + 1;
+      }
+      else
+      {
+         // The item's trigger: each rising edge of Trigger In, at its sample.
+         if (triggerPlugged && g && !lastGate)
+         {
+            count = count + 1;
+            if (count > 3)
+            {
+               count = 0;
+            }
+         }
+      }
+      lastGate = g;
+
+      // The code word of this sample.
+      i32 shown = 0;
+      if (!pitchMode && in1IsConnected)
+      {
+         shown = 1;
+      }
+      if (!pitchMode && ((stereo && in1IsConnected) || (!stereo && in2IsConnected)))
+      {
+         shown = shown + 2;
+      }
+      i32 flags = count + shown * 8;
+      if (!triggerPlugged)
+      {
+         flags = flags + 4;
+      }
+      const f32 code = (1 + position * 32 + flags).f32;
+      code0 = -code;
+      code1 = -code;
+      code2 = -code;
+      code3 = -code;
+      code4 = -code;
+      code5 = -code;
+      code6 = -code;
+      code7 = -code;
+      if (turn == 0)
+      {
+         code0 = code;
+      }
+      if (turn == 1)
+      {
+         code1 = code;
+      }
+      if (turn == 2)
+      {
+         code2 = code;
+      }
+      if (turn == 3)
+      {
+         code3 = code;
+      }
+      if (turn == 4)
+      {
+         code4 = code;
+      }
+      if (turn == 5)
+      {
+         code5 = code;
+      }
+      if (turn == 6)
+      {
+         code6 = code;
+      }
+      if (turn == 7)
+      {
+         code7 = code;
+      }
+      position = position + 1;
+      if (position >= POSITIONS)
+      {
+         position = 0;
+      }
+      inTurn = inTurn + 1;
+      if (inTurn >= TURN)
+      {
+         inTurn = 0;
+         turn = turn + 1;
+         if (turn >= ATOMS)
+         {
+            turn = 0;
+         }
+      }
+   }
+}

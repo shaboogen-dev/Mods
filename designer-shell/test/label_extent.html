@@ -1,0 +1,100 @@
+<!doctype html>
+<!--
+  A labelled item with a height (r19, the user's TDR Kotelnikov "Slope" dropdown): its height sizes the dropdown (the
+  value line, a theme-size knob), and its label is drawn above that, so the item is the label, the gap and the height.
+  Centring, guides, snapping, Spread and Align and its footprint count the whole of it: as saved (its height alone centred) the
+  dropdown shows below its cell's centre, and "Centre it down its cell" puts its drawn middle on the centre. Resizing
+  by its corner changes the height by what was dragged. A toggle (nothing around it) is centred as before. Drives the
+  real builder in a frame with its own fixture; the builder's saved state is put back afterwards.
+
+  Laid out and opened as outline_drag.html (designer-shell/{builder,test} beside plugin-panels-framework/builder and editor-server-framework/core,
+  served over http; ?builder=<url> for another copy). Result: the page title, LABEL_EXTENT_TEST_PASS or
+  LABEL_EXTENT_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Label extent test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name, extra) => Object.assign({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" }, extra || {});
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "Slope", { steps: 3, step_names: ["6 dB", "12 dB", "18 dB"], text: "12 dB" }), param(2, "Gain"), param(3, "Tone"), param(4, "Bypass", { steps: 2, step_names: ["Off", "On"], text: "Off" })] };
+  // four columns of one row, the device's full 212 high (the cells' centre at 106); each item with a height
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Label extent fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [
+      { dropdown: "Slope", label: "Slope", width: 68, x: 4, y: 95, height: 22, section: "c1r1" },
+      { value: "Gain", label: "Gain", width: 60, x: 84, y: 23, height: 20, section: "c2r1" },
+      { knob: "Tone", size: "small", label: "Tone", width: 40, x: 154, y: 23, height: 40, section: "c3r1" },
+      { toggle: "Bypass", width: 60, x: 214, y: 23, height: 22, section: "c4r1" },
+    ], width: 290, height: 212, sections: { columns: [{ rows: [1], pin: 76 }, { rows: [1], pin: 70 }, { rows: [1], pin: 60 }, { rows: [1] }] } }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const load = async (f) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "label-extent-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+  };
+
+  try {
+    await load(file);
+    let W = frame.contentWindow, D = W.document;
+    const items = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0].canvas;
+    const node = (i) => [...D.querySelectorAll(".pv-placed")].find((n) => n.dataset.path === JSON.stringify(["columns", 0, "items", 0, "canvas", i]));
+    const select = async (i) => { node(i).dispatchEvent(new W.PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 })); node(i).dispatchEvent(new W.PointerEvent("pointerup", { bubbles: true, button: 0 })); await wait(); };
+    const unit = () => node(0).getBoundingClientRect().width / 68; // screen pixels per layout unit (the dropdown is 68 wide)
+    /** How far (in units) an item's drawn middle is below its cell's centre marker (the cells' guides show while one is selected). */
+    const offCentre = (i) => {
+      const r = node(i).getBoundingClientRect(), mx = r.x + r.width / 2, my = r.y + r.height / 2;
+      const c = [...D.querySelectorAll(".pv-section.centre")].map((e) => e.getBoundingClientRect()).map((e) => ({ x: e.x + e.width / 2, y: e.y + e.height / 2 }))
+        .sort((a, b) => Math.abs(a.x - mx) - Math.abs(b.x - mx))[0];
+      return c ? (my - c.y) / unit() : NaN;
+    };
+    const centreDown = async (i) => { await select(i); [...D.querySelectorAll("button")].find((b) => b.title === "Centre it down its cell").click(); await wait(); await select(i); };
+
+    await select(0);
+    const saved = offCentre(0);
+    check(saved > 3 && saved < 10, "as saved (y 95, height 22: 95 + 11 is the centre, 106), the Slope dropdown with its label shows below its cell's centre", `its drawn middle is ${saved.toFixed(1)} units below`);
+
+    for (const [i, what] of [[0, "a dropdown with a label"], [1, "a value with a label"], [2, "a theme-size knob with a label"], [3, "a toggle (nothing around it)"]]) {
+      await centreDown(i);
+      const off = offCentre(i);
+      check(Math.abs(off) <= 1, `Centre it down its cell: ${what} is centred as drawn, label included`, `${off.toFixed(2)} units off, y ${items()[i].y}, height ${items()[i].height}`);
+    }
+
+    // resizing by the corner: the height changes by what was dragged (the label isn't added to it)
+    await select(0);
+    const h0 = items()[0].height, hd = D.querySelector(".pv-placed .pv-handle"), r = hd.getBoundingClientRect(), x0 = r.x + r.width / 2, y0 = r.y + r.height / 2, u = unit();
+    hd.dispatchEvent(new W.PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: x0, clientY: y0, button: 0, pointerId: 1 }));
+    for (let s = 1; s <= 5; s++) { W.dispatchEvent(new W.PointerEvent("pointermove", { bubbles: true, clientX: x0, clientY: y0 + (10 * u * s) / 5, pointerId: 1, ctrlKey: true })); await wait(40); }
+    W.dispatchEvent(new W.PointerEvent("pointerup", { bubbles: true, clientX: x0, clientY: y0 + 10 * u, pointerId: 1, ctrlKey: true }));
+    await wait();
+    check(Math.abs(items()[0].height - (h0 + 10)) <= 1, "resizing by the corner 10 down: the dropdown's height grows by 10", `height ${h0} -> ${items()[0].height}`);
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "LABEL_EXTENT_TEST_FAIL" : "LABEL_EXTENT_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

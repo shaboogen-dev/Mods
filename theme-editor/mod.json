@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "package_type": "mod",
+  "mod": {
+    "id": "theme-editor",
+    "name": "Designer: Themes",
+    "version": "1.0.0",
+    "author": "shaboogen",
+    "description": "Edits a theme's colours, interface, contrast, fonts and icons in your browser",
+    "area": "Designer",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.4",
+    "platform": "windows",
+    "architecture": "x64"
+  },
+  "requires": [
+    { "id": "bte-theme-loader", "min_version": "0.18.0-dev.4" },
+    { "id": "editor-server-framework", "min_version": "0.1.0-dev.64" },
+    { "id": "panel-management-framework", "min_version": "0.4.0-dev.12" },
+    { "id": "action-menu-composition-framework", "min_version": "0.10.0-dev.1" },
+    { "id": "preferences-composition-framework", "min_version": "1.1.0-dev.13" },
+    { "id": "notifications-framework", "min_version": "0.3.0-dev.1" }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "editor",
+      "consumer": "editor-server-framework",
+      "descriptor": "editor.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "panels",
+      "consumer": "panel-management-framework",
+      "descriptor": "panels.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "preferences",
+      "consumer": "preferences-composition-framework",
+      "descriptor": "preferences.properties",
+      "jar": "helper.jar"
+    }
+  ]
+}

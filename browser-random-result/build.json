@@ -1,0 +1,5 @@
+{
+  "release": 21,
+  "kit": true,
+  "classpath_mods": ["browser-framework@0.6.0-dev.6", "action-menu-composition-framework@0.10.0-dev.2"]
+}

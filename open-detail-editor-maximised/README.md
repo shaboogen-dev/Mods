@@ -16,7 +16,7 @@ Typically, when a Launcher or Arranger clip is opened in the Detail Editor, it i
 
 ## How do you use it?
 
-* The setting is in **Settings > Mods > Open Detail Editor Maximised > Automatically open Detail Editor maximised**.
+* The setting is in **Settings > Patchbay > Open Detail Editor Maximised > Automatically open Detail Editor maximised**.
 * While it's ticked (the default when the mod is installed), anytime that a clip is opened it opens maximised instead.
 * While it's unticked, Bitwig opens the Detail Editor exactly as it does without the mod.
 

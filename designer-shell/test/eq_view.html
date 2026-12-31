@@ -1,0 +1,131 @@
+<!doctype html>
+<!--
+  The 3-band EQ view in the builder (Nitro: Panel Items' eq-3-band, offered through custom_views with its roles' real
+  units): the preview draws it as Bitwig does (PPB.EQ3, the view's maths ported 1:1: a line per assigned split and no handles,
+  the 0 dB line, the curve halfway between the bands at each split, at the UI scale's pixels); the Inspector's per-role
+  min, max and scale, turning a role into {param, min, max, scale} and back; the role's parameter kept when its units
+  change and the other way round; refusals as the framework's. Drives the real builder in a frame (1500 wide); the
+  builder's saved state is put back afterwards. Result: the page title, EQ_VIEW_TEST_PASS or EQ_VIEW_TEST_FAIL.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EQ view test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  // the sheet's values: gains +3, -9, +5 dB on -24..24; splits 300 Hz and 3 kHz on 20 Hz..20 kHz, log
+  const gain = (db) => (db + 24) / 48, freq = (f) => Math.log(f / 20) / Math.log(1000);
+  const param = (index, name, value) => ({ index, id: "PID" + index, name, value, text: "", steps: 0, step_names: [], min_text: "", max_text: "" });
+  const VIEW = { kind: "eq-3-band", label: "EQ: 3 bands", mod: "nitro-panel-items", width: 220, height: 110, levels: [],
+    roles: [{ name: "Low gain", hint: "continuous", unit: "dB", min: -24, max: 24, scale: "linear" }, { name: "Mid gain", hint: "continuous", unit: "dB", min: -24, max: 24, scale: "linear" },
+      { name: "High gain", hint: "continuous", unit: "dB", min: -24, max: 24, scale: "linear" }, { name: "Split 1", hint: "continuous", unit: "Hz", min: 20, max: 20000, scale: "log" },
+      { name: "Split 2", hint: "continuous", unit: "Hz", min: 20, max: 20000, scale: "log" }] };
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "Low", gain(3)), param(2, "Mid", gain(-9)), param(3, "High", gain(5)), param(4, "Freq 1", freq(300)), param(5, "Freq 2", freq(3000))], custom_views: [VIEW] };
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "EQ view fixture", padding: 0, title: false,
+    columns: [{ items: [{ view: "eq-3-band", roles: { "Low gain": "Low", "Mid gain": "Mid", "High gain": "High", "Split 1": "Freq 1", "Split 2": "Freq 2" } }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  localStorage.setItem(KEY, JSON.stringify({ file, fileName: "eq-view-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+  frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  await wait(900);
+
+  try {
+    const W = frame.contentWindow, D = W.document, PPB = W.PPB, T = W.EditorCore.theme;
+    const saved = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0];
+    const errors = (f) => PPB.validate(f, sheet).filter((q) => q.level === "error").map((q) => q.message);
+    const svg = () => D.querySelector("svg.pv-eqview");
+    const k = T.uiScale || 1.5, u = 4 * k, Wp = 220 * k, Hp = 110 * k, inset = 2 * u, span = 24; // u: Bitwig's canvas unit, a cell
+    const y = (db) => Hp / 2 - (db / span) * (Hp / 2 - inset), x = (f) => (Math.log(f / 20) / Math.log(1000)) * Wp;
+    const vlines = () => [...svg().querySelectorAll("line")].filter((l) => l.getAttribute("x1") === l.getAttribute("x2"));
+    const curveAt = (px) => { const d = svg().querySelector("path[fill=none]").getAttribute("d").split(/[ML]/).filter(Boolean).map((s) => s.split(",").map(Number)); return d[Math.round(px)][1]; };
+
+    check(!errors(file).length, "the fixture has no errors", errors(file).join(" | "));
+    check(!!svg() && svg().getAttribute("width") === "220" && svg().getAttribute("height") === "110" && svg().getAttribute("viewBox") === `0 0 ${Wp} ${Hp}`,
+      "drawn as the view, at its size, in the UI scale's pixels", svg() ? svg().outerHTML.slice(0, 120) : "none");
+    const vl = vlines().map((l) => Number(l.getAttribute("x1")));
+    check(vl.length === 2 && vl[0] === Math.round(x(300)) + 0.5 && vl[1] === Math.round(x(3000)) + 0.5, "a line per split, at 300 Hz and 3 kHz", JSON.stringify(vl));
+    { // counted with the height Bitwig gives it (its box, in pixels at 150 %): a shell too tall for the device is said so
+      const row = W.PPBPreview.render({ layout: { columns: [{ items: [{ row: [{ view: "eq-3-band", roles: {}, width: 220, height: 110 }] }] }] }, sheet, page: 0 });
+      const other = W.PPBPreview.render({ layout: { columns: [{ items: [{ row: [{ view: "not-offered", roles: {}, width: 220, height: 110 }] }] }] }, sheet, page: 0 });
+      check(W.PPBPreview.heights(row, 1.5).columns === 165 && W.PPBPreview.heights(other, 1.5).columns === 165, "in a row, its box counts in the shell's height", W.PPBPreview.heights(row, 1.5).columns + " " + W.PPBPreview.heights(other, 1.5).columns);
+    }
+    check(svg().querySelectorAll("path[fill]:not([fill=none])").length === 0, "no handles");
+    const zero = [...svg().querySelectorAll("line")].find((l) => l.getAttribute("y1") === l.getAttribute("y2"));
+    check(!!zero && Number(zero.getAttribute("y1")) === Math.round(y(0)) + 0.5, "the 0 dB line");
+    check(Math.abs(curveAt(x(300)) - y(-3)) < 1 && Math.abs(curveAt(x(3000)) - y(-2)) < 1, "the curve halfway between the bands at each split",
+      `${curveAt(x(300)).toFixed(2)} vs ${y(-3).toFixed(2)}, ${curveAt(x(3000)).toFixed(2)} vs ${y(-2).toFixed(2)}`);
+    const stroke = svg().querySelector("path[fill=none]");
+    check(Number(stroke.getAttribute("stroke-width")) === u / 3, "the curve a third of a cell wide (2 px at 150 %)", stroke.getAttribute("stroke-width"));
+    const css = (v) => { const e = D.createElement("i"); e.style.color = v; D.body.append(e); const c = W.getComputedStyle(e).color; e.remove(); return c; };
+    check(css(stroke.getAttribute("stroke")) === css(T.colour("Automation Color")) && css(svg().querySelector("rect").getAttribute("fill")) === css(T.colour("Display Background")),
+      "the theme's colours (Automation Color, Display Background)");
+
+    // the Inspector: per-role units
+    D.querySelector(`#outline [data-path='${JSON.stringify(["columns", 0, "items", 0])}']`).click();
+    await wait();
+    const fields = (label) => [...D.getElementById("inspector").querySelectorAll(".field")].filter((f) => { const l = f.querySelector(":scope > label"); return l && l.textContent.trim().toLowerCase() === label; });
+    check(fields("min (hz)").length === 2 && fields("min (db)").length === 3 && fields("scale").length === 5, "min, max and scale for each role in real units",
+      `${fields("min (hz)").length} ${fields("min (db)").length} ${fields("scale").length}`);
+    const set = async (f, v) => { const n = f.querySelector("input, select"); n.value = v; n.dispatchEvent(new W.Event("change", { bubbles: true })); await wait(); };
+    check(fields("min (hz)")[0].querySelector("input").placeholder === "view's: 20", "the view's own as the placeholder");
+    await set(fields("min (hz)")[0], "100");
+    check(JSON.stringify(saved().roles["Split 1"]) === JSON.stringify({ param: "Freq 1", min: 100 }), "a min makes the role {param, min}", JSON.stringify(saved().roles["Split 1"]));
+    // with min 100 Hz the same 0..1 is a higher frequency: the line moves right
+    const moved = Number(vlines()[0].getAttribute("x1")), want = Math.round(x(100 * Math.pow(200, freq(300)))) + 0.5;
+    check(moved === want, "the preview reads the panel's map", `${moved} vs ${want}`);
+    const roleSelect = () => [...D.getElementById("inspector").querySelectorAll(".field")].find((f) => /^split 1/.test(f.querySelector(":scope > label").textContent.trim().toLowerCase())).querySelector("select");
+    const rs = roleSelect(); rs.value = "Freq 2"; rs.dispatchEvent(new W.Event("change", { bubbles: true })); await wait();
+    check(JSON.stringify(saved().roles["Split 1"]) === JSON.stringify({ param: "Freq 2", min: 100 }), "another parameter keeps the units", JSON.stringify(saved().roles["Split 1"]));
+    await set(fields("scale")[3], "linear");
+    check(saved().roles["Split 1"].scale === "linear", "the scale set", JSON.stringify(saved().roles["Split 1"]));
+    await set(fields("scale")[3], "");
+    await set(fields("min (hz)")[0], "");
+    check(saved().roles["Split 1"] === "Freq 2", "cleared: a plain reference again", JSON.stringify(saved().roles["Split 1"]));
+
+    // the item's background, set in the Inspector: saved, and it replaces the display's colour (as Bitwig's view paints it)
+    const bgIn = fields("background")[0].querySelector("input");
+    bgIn.value = "#203040"; bgIn.dispatchEvent(new W.Event("input", { bubbles: true })); bgIn.dispatchEvent(new W.Event("change", { bubbles: true })); await wait();
+    check(saved().background === "#203040", "the Inspector saves the background", JSON.stringify(saved().background));
+    check(css(svg().querySelector("rect").getAttribute("fill")) === css("#203040"), "and it fills the display in place of Display Background", svg().querySelector("rect").getAttribute("fill"));
+    bgIn.value = "Accent (default)"; bgIn.dispatchEvent(new W.Event("input", { bubbles: true })); bgIn.dispatchEvent(new W.Event("change", { bubbles: true })); await wait();
+    check(css(svg().querySelector("rect").getAttribute("fill")) === css(T.colour("Accent (default)")), "a theme colour by name too", svg().querySelector("rect").getAttribute("fill"));
+    bgIn.value = ""; bgIn.dispatchEvent(new W.Event("input", { bubbles: true })); bgIn.dispatchEvent(new W.Event("change", { bubbles: true })); await wait();
+    check(saved().background === undefined && css(svg().querySelector("rect").getAttribute("fill")) === css(T.colour("Display Background")), "cleared: Display Background again", JSON.stringify(saved().background));
+
+    // a split with no parameter: no line
+    const rs2 = roleSelect(); rs2.value = ""; rs2.dispatchEvent(new W.Event("change", { bubbles: true })); await wait();
+    check(saved().roles["Split 1"] === null && vlines().length === 1, "an unassigned split: no line", JSON.stringify(saved().roles["Split 1"]) + " " + vlines().length);
+
+    // refusals
+    const bad = JSON.parse(JSON.stringify(file));
+    bad.columns[0].items[0].roles["Split 1"] = { param: "Freq 1", lo: 3 };
+    bad.columns[0].items[0].roles["Split 2"] = { param: "Freq 2", min: 0, scale: "log" };
+    bad.columns[0].items[0].roles["Low gain"] = { param: "Low", min: 5, max: 5 };
+    bad.columns[0].items[0].roles["Mid gain"] = { param: "Mid", scale: "cubic" };
+    const e = errors(bad).join(" | ");
+    check(/a role takes no lo/.test(e) && /log scale needs min and max above 0/.test(e) && /min and max must differ/.test(e) && /scale must be linear or log/.test(e), "refused as the framework refuses them", e);
+  } catch (err) {
+    check(false, "the test ran", String(err && err.stack || err));
+  }
+  if (kept !== null) localStorage.setItem(KEY, kept); else localStorage.removeItem(KEY);
+  document.title = failed ? "EQ_VIEW_TEST_FAIL" : "EQ_VIEW_TEST_PASS";
+  out.textContent = document.title + "\n" + lines.join("\n");
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "package_type": "mod",
+  "mod": {
+    "id": "designer-shell",
+    "name": "Designer: Shell",
+    "version": "1.0.0",
+    "author": "shaboogen",
+    "description": "Design a native shell for a plug-in in your browser, from Bitwig's own controls, saved for Framework: Shell to draw",
+    "area": "Designer",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.4",
+    "platform": "windows",
+    "architecture": "x64"
+  },
+  "loader": {"min_version": "0.37.0-dev.47"},
+  "requires": [
+    { "id": "action-menu-composition-framework", "min_version": "0.6.0-dev.1" },
+    { "id": "editor-server-framework", "min_version": "0.1.0-dev.69" },
+    { "id": "plugin-panels-framework", "min_version": "0.3.0-dev.78" }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  },
+  "registrations": [
+    {
+      "id": "actions",
+      "consumer": "action-menu-composition-framework",
+      "descriptor": "actions.properties",
+      "jar": "helper.jar"
+    },
+    {
+      "id": "editor",
+      "consumer": "editor-server-framework",
+      "descriptor": "editor.properties",
+      "jar": "helper.jar"
+    }
+  ]
+}

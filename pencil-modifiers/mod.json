@@ -4,7 +4,7 @@
     "id": "pencil-modifiers",
     "name": "Piano Roll: Pencil Pitch Slides",
     "area": "Piano Roll",
-    "version": "0.1.0-dev.4",
+    "version": "1.0.0",
     "author": "shaboogen",
     "description": "Hold Alt as you release a note drawn with the pencil over another note: a menu turns the overlap into a pitch slide or merges the notes, in one Undo step with the drawn note",
     "documentation": "readme"
@@ -16,7 +16,7 @@
   },
   "requires": [
     { "id": "piano-roll-framework", "min_version": "0.1.0-dev.11" },
-    { "id": "mpe-overlap-to-pitch-slide", "min_version": "0.3.0-dev.1" }
+    { "id": "mpe-overlap-to-pitch-slide", "min_version": "0.3.0-dev.4" }
   ],
   "resources": {
     "readme": { "kind": "file", "path": "README.md", "media_type": "text/markdown" }

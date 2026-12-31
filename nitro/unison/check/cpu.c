@@ -1,0 +1,5 @@
+#include "lib.h"
+int main(){double keys[]={36,60,84};int V[]={1,2,4,7,8,12,16};
+ for(int mode=0;mode<6;mode++){printf("%s\n",mode==0?"steady":mode==1?"detune and width moving every sample":mode==2?"vibrato on the pitch":mode==3?"steady, pitch C1":mode==4?"steady, style Planetary at full detune":"steady, style Oracle");
+ for(int vi=0;vi<7;vi++){U*u[8];for(int q=0;q<8;q++){u[q]=unew();u[q]->voices=V[vi];for(int i=0;i<1024;i++)u[q]->in[2*i]=u[q]->in[2*i+1]=.5*sin(i*.03);ufill(u[q]->pit,2048,mode==3?-.2f:(q-4)*.02f);ufill(u[q]->det,256,mode==4?1:.15);u[q]->style=mode==4?1:mode==5?3:0;ufill(u[q]->wid,256,1);u[q]->mask=mode==1?0x12:mode==2?0x1c:0x1e;if(mode==1)for(int i=0;i<256;i++){u[q]->det[i]=.15+.0001*i;u[q]->wid[i]=.5+.001*i;}if(mode==2)for(int i=0;i<2048;i++)u[q]->pit[i]+=.0001*sin(i*.003);}
+  for(int b=0;b<300;b++)for(int q=0;q<8;q++)ublock(u[q]);double best=1e9;for(int r=0;r<15;r++){double t=now();for(int b=0;b<60;b++)for(int q=0;q<8;q++)ublock(u[q]);t=now()-t;if(t<best)best=t;}double ns=best/60/8/256*1e9;printf("  voices %2d: %5.1f ns per sample per note, 8 notes at 48 kHz: %.2f %% of a core\n",V[vi],ns,ns*8*48000e-9*100);}}}

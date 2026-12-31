@@ -14,7 +14,7 @@
 
 ## How do you use it?
 
-This mod registers a menu entry that shows up when right-clicking a device and a shortcut action that you can assign a keystroke to in the Shortcuts menu. These actions are both named *Randomise Visible Remote Controls*. This also adds a ctrl-click (cmd-click on Mac) action to the Show / Hide Remote Controls button that will trigger this functionality as well.
+This mod registers a menu entry that shows up when right-clicking a device (or in the device header's menu) and a shortcut action that you can assign a keystroke to in the Shortcuts menu. These actions are both named *Randomise Visible Remote Controls*. This also adds a ctrl-click (cmd-click on Mac) action to the Show / Hide Remote Controls button that will trigger this functionality as well.
 
 ## Things to note
 

@@ -1,0 +1,10 @@
+#include "lib.h"
+// the module is linear: e^(i h phase) in (two runs) gives one copy's exact amplitude and phase
+static double fp(int sc,double t){double k;switch(sc){case 0:return 36;case 1:return t<.5?36:t<.6?36+12*(t-.5)/.1:48;case 2:return t<.5?60:t<.52?60+12*(t-.5)/.02:72;case 3:return t<.5?36:48;case 4:return t<.5?48:24;case 5:return t<.5?24:t<.8?24+24*(t-.5)/.3:48;case 6:return 48+.5*sin(2*PI*6*t);case 7:return 48+12*sin(2*PI*55*t);case 8: return t<.5?72:36;}return 60;}
+static const char*nm[]={"steady C1","glide C1 to C2 in 100 ms","glide C3 to C4 in 20 ms","jump C1 to C2","jump C2 to C0","glide C0 to C2 in 300 ms","vibrato +-50 ct at C2","FM: +-1 oct at 55 Hz","jump C4 to C1"};
+int main(){
+ for(int sc=0;sc<9;sc++)for(int side=0;side<2;side++){printf("%-26s %-5s",nm[sc],side?"sharp":"flat");for(int h=1;h<=10;h+=9){static double zr[200000],zi[200000],pt[200000];int n=192000;for(int q=0;q<2;q++){U*u=unew();u->voices=2;double ph=0;for(int b=0;b<n/1024;b++){for(int i=0;i<1024;i++){double t=(b*1024+i)/192000.,k=fp(sc,t);ph+=kf(k)/192000;pt[b*1024+i]=kf(k);u->in[2*i]=u->in[2*i+1]=(q?sin(2*PI*h*ph):cos(2*PI*h*ph));u->pit[2*i]=u->pit[2*i+1]=(k-60)/120;}ufill(u->det,BS,.15);ufill(u->wid,BS,1);ublock(u);for(int i=0;i<1024;i++)(q?zi:zr)[b*1024+i]=u->out[2*i+side];}ufree(u);}
+   // smoothing window of 1 ms for frequency; ideal copy = ratio * f(t)
+   double r=pow(2,(side?1:-.97)*.15/12);int W=192;double amin=9,amax=0,dev=0,t_bad=0;int last=0;for(int i=40000;i<190000;i++){double a=hypot(zr[i],zi[i]);if(a<amin)amin=a;if(a>amax)amax=a;if(i>=W){double c=zr[i]*zr[i-W]+zi[i]*zi[i-W],s=zi[i]*zr[i-W]-zr[i]*zi[i-W];double f0=0;for(int j=i-W+1;j<=i;j+=8)f0+=pt[j]*8;f0/=W;double ideal=2*PI*h*r*f0*W/192000;double d=atan2(s,c)-ideal;d-=2*PI*floor(d/(2*PI)+.5);double ct=1200/log(2)*d/ideal;if(fabs(ct)>dev)dev=fabs(ct);if(fabs(ct)>5)last=i;}}
+   printf(" | h%-2d amp %.3f..%.3f, pitch off by up to %6.1f ct, >5 ct until %4.0f ms after",h,amin,amax,dev,last?(last-96000)/192.:0);}puts("");}
+}

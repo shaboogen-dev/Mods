@@ -38,4 +38,4 @@ Using the side browser, loading a device, a sample or any other file type that i
   * Hitting Enter on a Modulator file loads it onto a selected device.
     * If no device is selected or the device selected cannot accept modulators, nothing happens.
 * This only affects the Side Browser, not the pop-up browser.
-* This was built with the mod **Browser (side): Search Bar Shortcut** in mind as you can press a shortcut to immediately focus the search bar, type in what you want then press **Enter** to load a device straight away.
+* This was built with **Framework: Browser**'s *Focus Side Browser Search Bar* action in mind as you can press a shortcut to immediately focus the search bar, type in what you want then press **Enter** to load a device straight away.

@@ -1,0 +1,135 @@
+component pitches_plus
+{
+   // One pattern of notes, read by one playhead per voice. ROLL holds 64 steps twice: roll[s] is the
+   // pitch of step s, roll[64 + s] its state: 1 a note starts, 0.5 held from the step before, 0 rest.
+   // A note plays the pitch of its first step.
+   //
+   // Lanes: the Grid's eight lanes are four frames of one sample, left and right. The playhead reads
+   // the left phase of each frame and writes both sides.
+
+   audio_inport f32<8> phase;
+   audio_inport f32<8> devicePhase;
+   value_inport bool useDevicePhase;
+   value_inport i32 steps;
+   value_inport f32[128] roll;
+   value_inport bool muteWhenStopped;
+   value_inport bool transportPlaying;
+
+   audio_outport f32<8> pitchOut;
+   audio_outport f32<8> gateOut;
+   audio_outport f32 stepOut;
+
+   // The step and wrapped phase last seen, the note playing (its first step, -1 in a rest), its
+   // pitch, the gate, and how many more frames the gate stays low.
+   i32 lastStep = -1;
+   f32 lastPhase = 0;
+   i32 note = -1;
+   f32 pitch = 0;
+   f32 gate = 0;
+   i32 low = 0;
+
+   start
+   {
+      lastStep = -1;
+      note = -1;
+   }
+
+   // The first step of the note playing at step s, or -1 in a rest. A held step after a rest, or on
+   // the first step, starts a note.
+   i32 noteAt(i32 s)
+   {
+      if (roll[64 + s] < 0.25)
+      {
+         return -1;
+      }
+      i32 k = s;
+      while (k > 0 && roll[64 + k] < 0.75 && roll[63 + k] >= 0.25)
+      {
+         k = k - 1;
+      }
+      return k;
+   }
+
+   process
+   {
+      i32 count = steps;
+      if (count < 2)
+      {
+         count = 2;
+      }
+      if (count > 64)
+      {
+         count = 64;
+      }
+      const bool muted = muteWhenStopped && !transportPlaying;
+      if (muted)
+      {
+         lastStep = -1;
+         note = -1;
+         gate = 0;
+         low = 0;
+      }
+
+      for (i32 i = 0; i < 4; i++)
+      {
+         if (!muted)
+         {
+            f32 ph = phase[i * 2];
+            if (useDevicePhase)
+            {
+               ph = ph + devicePhase[i * 2];
+            }
+            const f32 p = ph - floor(ph);
+            i32 s = (p * (count).f32).i32;
+            if (s > count - 1)
+            {
+               s = count - 1;
+            }
+            if (s < 0)
+            {
+               s = 0;
+            }
+            f32 jump = p - lastPhase;
+            if (jump < 0)
+            {
+               jump = 0 - jump;
+            }
+            const bool wrapped = lastStep >= 0 && jump > 0.5;
+
+            if (s != lastStep || wrapped)
+            {
+               const i32 n = noteAt(s);
+               if (n >= 0 && (n != note || wrapped))
+               {
+                  // A new note: the gate goes low for the rest of this sample if it was high.
+                  if (gate > 0.5)
+                  {
+                     low = 4 - i;
+                  }
+                  pitch = roll[n];
+               }
+               note = n;
+               lastStep = s;
+            }
+            lastPhase = p;
+
+            f32 g = 0;
+            if (note >= 0 && low == 0)
+            {
+               g = 1;
+            }
+            if (low > 0)
+            {
+               low = low - 1;
+            }
+            gate = g;
+         }
+         for (i32 c = 0; c < 2; c++)
+         {
+            pitchOut[i * 2 + c] = pitch;
+            gateOut[i * 2 + c] = gate;
+         }
+      }
+      stepOut = (lastStep).f32;
+   }
+}

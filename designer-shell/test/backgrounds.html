@@ -1,0 +1,201 @@
+<!doctype html>
+<!--
+  Section backgrounds: "background" on a Column or Row entry writes the column's "background" or its "row_backgrounds"
+  (one per row, beside "pins") in the sections, and the preview fills that section whole, under the dividers and the
+  items; a row's over its column's. It takes no room. Clearing the field leaves the key out; a row added above keeps the
+  background with its row; the checks on the keys; and an older flowed page's column background becomes its column's
+  own when Release all turns the page into columns. Drives the real builder in a frame with its own fixture; the
+  builder's saved state is put back afterwards.
+
+  Laid out and opened as outline_drag.html (designer-shell/{builder,test} beside plugin-panels-framework/builder and editor-server-framework/core,
+  served over http; ?builder=<url> for another copy). Result: the page title, BACKGROUNDS_TEST_PASS or
+  BACKGROUNDS_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Section backgrounds test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name) => ({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" });
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "A"), param(2, "B")] };
+  // two columns (120 and the rest), column 1 with three rows of 70, column 2 with two
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Backgrounds fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [
+      { knob: "A", size: 34, width: 54, x: 30, y: 80, section: "c1r2" },
+      { knob: "B", size: 34, width: 54, x: 160, y: 20, section: "c2r1" },
+    ], width: 300, height: 210, sections: { columns: [{ rows: [1, 1, 1], pin: 120 }, { rows: [1, 1], divider: true }] } }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const load = async (f) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "backgrounds-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+  };
+
+  try {
+    await load(file);
+    let W = frame.contentWindow, D = W.document;
+    const saved = () => JSON.parse(W.localStorage.getItem(KEY)).file;
+    const canvas = () => saved().columns[0].items[0];
+    const col = (i) => canvas().sections.columns[i];
+    const text = (r) => r.innerText.replace(/\s+/g, " ").trim();
+    /** The Outline's entry for column `c` (row null) or its row `r` (one band). */
+    const entry = (c, r) => {
+      let at = 0;
+      for (const e of D.querySelectorAll("#outline .on-row")) {
+        const m = /^(column|row) (\d+)/.exec(text(e));
+        if (!m) continue;
+        if (m[1] === "column") { at = +m[2]; if (r === null && at === c) return e; } else if (at === c && +m[2] === r) return e;
+      }
+      return null;
+    };
+    const fillField = () => [...D.getElementById("inspector").querySelectorAll(".field")].filter((f) => { const l = f.querySelector(":scope > label"); return l && l.textContent.trim().toLowerCase() === "background"; }).map((f) => f.querySelector("input[type=text], input:not([type])")).find(Boolean);
+    const type = async (c, r, v) => { entry(c, r).click(); await wait(); const i = fillField(); i.value = v; i.dispatchEvent(new W.Event("input", { bubbles: true })); i.dispatchEvent(new W.Event("blur")); await wait(); };
+    /** The preview's section backgrounds, in layout units (as drawn, before the preview's zoom), in drawing order. */
+    const fills = () => [...D.querySelector(".pv-canvas").querySelectorAll(".pv-sectionfill")].map((e) => ({ x: parseFloat(e.style.left), y: parseFloat(e.style.top),
+      w: parseFloat(e.style.width), h: parseFloat(e.style.height), colour: W.getComputedStyle(e).backgroundColor, unknown: e.classList.contains("pv-unknown-colour") }));
+    const knobAt = () => { const n = D.querySelector(".pv-placed"), r = n.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(); };
+    const before = knobAt();
+
+    // 1. a column's background
+    entry(1, null).click(); await wait();
+    check(!!fillField(), "Column 1's inspector has a background field", "");
+    await type(1, null, "#203040");
+    check(col(0).background === "#203040", "it writes background on the column of the sections", JSON.stringify(col(0)));
+    // the canvas as the preview draws it (the page fits it to its room)
+    const CW = () => parseFloat(D.querySelector(".pv-canvas").style.width), CH = () => parseFloat(D.querySelector(".pv-canvas").style.height);
+    let f = fills();
+    check(f.length === 1 && f[0].x === 0 && f[0].y === 0 && f[0].w === 120 && f[0].h === CH() && f[0].colour === "rgb(32, 48, 64)", "the preview fills the column whole (0, 0, 120 wide, the canvas's height) in its colour", JSON.stringify(f) + " canvas " + CW() + " x " + CH());
+    check(knobAt() === before, "it takes no room: the item stays where it was", `${before} -> ${knobAt()}`);
+    const cv = D.querySelector(".pv-canvas"), kids = [...cv.children];
+    check(kids.indexOf(cv.querySelector(".pv-sectionfill")) < kids.indexOf(cv.querySelector(".pv-sectionline")) && kids.indexOf(cv.querySelector(".pv-sectionline")) < kids.indexOf(cv.querySelector(".pv-placed")), "drawn under the dividers, which are under the items", kids.map((k) => k.className.split(" ")[1] || k.className).join(","));
+
+    // 1b. edge to edge (SectionEdges): the body paints the page's backgrounds, out to its edge where the section touches
+    // the layout's (here left, top and bottom: no title line, no toolbar row, no footer); the canvas's own box unseen
+    const edgeFills = () => [...D.querySelectorAll(".pv-body > .pv-edgefills > .pv-edgefill")];
+    const rect = (e) => e.getBoundingClientRect();
+    let ef = edgeFills();
+    const bodyR = rect(D.querySelector(".pv-body")), cvR = rect(D.querySelector(".pv-canvas")), zoom = cvR.width / CW();
+    check(ef.length === 1 && ef[0].style.left === "0px" && ef[0].style.top === "0px" && ef[0].style.bottom === "0px" && W.getComputedStyle(ef[0]).backgroundColor === "rgb(32, 48, 64)"
+      && D.querySelector(".pv-canvas .pv-sectionfill").style.visibility === "hidden", "column 1's background: the body paints it, from its left, top and bottom edges; the canvas's own box unseen",
+      ef.map((e) => e.style.cssText).join(" | "));
+    check(ef.length === 1 && Math.abs(rect(ef[0]).left - bodyR.left) < 0.5 && Math.abs(rect(ef[0]).top - bodyR.top) < 0.5 && Math.abs(rect(ef[0]).bottom - bodyR.bottom) < 0.5
+      && Math.abs(rect(ef[0]).right - (cvR.left + 120 * zoom)) < 1, "it reaches the body's left, top and bottom edges; its right is the column's (inside the layout)",
+      ef[0] && JSON.stringify({ fill: rect(ef[0]), body: bodyR, canvasLeft: cvR.left, zoom }));
+    check(W.getComputedStyle(D.querySelector(".pv-edgefills")).zIndex === "-1" && W.getComputedStyle(D.querySelector(".pv-body")).isolation === "isolate", "drawn under everything in the body, over its background", "");
+    check(!D.querySelector(".pv-probe"), "no probe under the page: nothing follows it, so no page gap under it either", "");
+
+    // 1c. opacity: the % field beside the picker writes #rrggbbaa; picking a colour keeps it; a theme colour is solid
+    entry(1, null).click(); await wait();
+    const opField = () => { const i = fillField(); return i ? i.parentNode.querySelector("input.opacity") : null; };
+    let op = opField();
+    check(!!op && !op.disabled && op.value === "100", "the background field has an opacity % field, 100 for #rrggbb", op ? op.value : "none");
+    op.value = "50"; op.dispatchEvent(new W.Event("change")); await wait();
+    check(col(0).background === "#20304080", "opacity 50 writes #rrggbbaa (aa 80)", JSON.stringify(col(0)));
+    check(/^rgba\(32, 48, 64, 0\.50?\d*\)$/.test(fills()[0].colour), "the preview draws it see-through", fills()[0].colour);
+    entry(1, null).click(); await wait();
+    const pick = fillField().parentNode.querySelector("input[type=color]");
+    pick.value = "#ff0000"; pick.dispatchEvent(new W.Event("input")); await wait();
+    check(col(0).background === "#FF000080" && opField().value === "50", "picking a colour keeps the opacity", JSON.stringify(col(0)) + " op " + opField().value);
+    entry(1, null).click(); await wait();
+    op = opField(); op.value = "100"; op.dispatchEvent(new W.Event("change")); await wait();
+    check(col(0).background === "#FF0000", "opacity 100 drops the aa", JSON.stringify(col(0)));
+    await type(1, null, "Device Header");
+    entry(1, null).click(); await wait();
+    check(opField().disabled, "a theme colour: the opacity field is off (solid)", "");
+    await type(1, null, "#203040");
+
+    // 2. a row's background: over its column's
+    await type(1, 2, "#aa0000");
+    check(JSON.stringify(col(0).row_backgrounds) === '[null,"#aa0000"]', "Row 2's background writes row_backgrounds [null, colour] on its column", JSON.stringify(col(0)));
+    f = fills();
+    const cut = (k) => Math.floor((CH() * k) / 3 + 0.5); // arrange.cuts: three even rows
+    check(f.length === 2 && f[1].x === 0 && f[1].y === cut(1) && f[1].w === 120 && f[1].y + f[1].h === cut(2) && f[1].colour === "rgb(170, 0, 0)", "the row's fills Row 2 (its cuts, 120 wide), drawn after (over) the column's", JSON.stringify(f));
+
+    // 3. a theme colour name
+    await type(2, null, "Device Header");
+    f = fills();
+    check(col(1).background === "Device Header" && f.length === 3 && f[1].x === 120 && f[1].w === CW() - 120 && f[1].colour === "rgb(60, 60, 60)", "a theme colour on column 2: in the theme's colour, drawn with the columns, before the rows", JSON.stringify(f));
+    ef = edgeFills();
+    const pad = rect(D.querySelector(".pv-padded")), fill2 = ef[1];
+    check(ef.length === 3 && fill2 && fill2.style.right === "" && Math.abs(rect(fill2).right - pad.right) < 1 && rect(fill2).right < rect(D.querySelector(".pv-body")).right - 1,
+      "column 2 touches the layout's right: beside the right-hand bar it stops at the panel's right edge, not the body's", fill2 && JSON.stringify({ fill: rect(fill2), panel: pad.right }));
+    await type(2, null, "No Such Colour");
+    f = fills();
+    check(f.length === 3 && f[1].unknown, "a name the theme lacks: hatched, as a box's unknown colour", JSON.stringify(f));
+
+    // 4. a row added above: the background stays with its row
+    entry(1, 1).click(); await wait();
+    const add = [...D.querySelectorAll(".outline-panel h2 button")].find((x) => /Row/.test(x.textContent));
+    add.click(); await wait();
+    const at = (col(0).row_backgrounds || []).indexOf("#aa0000");
+    check(col(0).rows.length === 4 && at >= 1 && canvas().canvas[0].section === `c1r${at + 1}`, "a row added: the background stays on the row it was on (the one item A is in)", `${JSON.stringify(col(0))}, A in ${canvas().canvas[0].section}`);
+
+    // 5. cleared: the key is left out
+    await type(1, at + 1, "");
+    check(!("row_backgrounds" in col(0)), "the row's background cleared: row_backgrounds is left out", JSON.stringify(col(0)));
+
+    // 6. the checks on the keys
+    const bad = JSON.parse(JSON.stringify(file));
+    bad.columns[0].items[0].sections.columns[0].row_backgrounds = "red";
+    bad.columns[0].items[0].sections.columns[1].row_backgrounds = ["#111111", null, "#222222"];
+    bad.columns[0].items[0].sections.columns[1].background = 5;
+    await load(bad); W = frame.contentWindow; D = W.document;
+    const p = [...D.querySelectorAll("#problems li")].map((l) => l.innerText.replace(/\s+/g, " ")).join(" | ");
+    check(/row_backgrounds must be a list of colours/.test(p), "row_backgrounds that isn't a list is an error", p);
+    check(/row_backgrounds is longer than rows/.test(p), "more row backgrounds than rows: a warning", p);
+    check(/a background must be a colour/.test(p), "a background that isn't text is an error", p);
+    const PPB = W.PPB;
+    const tinted = JSON.parse(JSON.stringify(file));
+    tinted.columns[0].items[0].sections.columns[0].background = "#203040";
+    tinted.mode_colors = { param: "A", map: { "50 %": "#ff0000" }, apply: ["background_tint"] };
+    check(!PPB.validate(tinted, sheet).some((q) => /background_tint needs/.test(q.message)), "the background tint is allowed with a section background and no layout background", PPB.validate(tinted, sheet).map((q) => q.message).join(" | "));
+    delete tinted.columns[0].items[0].sections.columns[0].background;
+    check(PPB.validate(tinted, sheet).some((q) => /background_tint needs a background/.test(q.message)), "without any background it is still refused", "");
+
+    // 7. an older flowed page: Release all turns each column's background into its new column's own
+    const flowed = { match: { vendor: "Test", name: "Fixture" }, name: "Flowed fixture", padding: 0, title: false,
+      toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+      columns: [{ background: "#303030", width: 100, items: [{ knob: "A" }] }, { width: 100, items: [{ knob: "B" }] }, { background: "#404040", width: 100, items: [{ knob: "A" }] }] };
+    await load(flowed); W = frame.contentWindow; D = W.document;
+    D.querySelector(`#outline [data-path='${JSON.stringify(["#layout"])}']`).click(); await wait();
+    const gapField = () => [...D.getElementById("inspector").querySelectorAll(".field > label")].some((l) => l.textContent.trim().toLowerCase() === "gap");
+    check(gapField(), "the Layout's gap: shown while a page is flowed (it spaces flowed columns)", "");
+    const rel = [...D.querySelectorAll("#inspector button")].find((b) => b.textContent.trim() === "Release all");
+    if (rel) { rel.click(); await wait(600); }
+    const c2 = saved().columns[0].items[0];
+    const cs = c2 && c2.sections && c2.sections.columns;
+    check(!!rel && !!cs && cs.length === 3 && cs[0].background === "#303030" && !cs[1].background && cs[2].background === "#404040" && !(c2.canvas || []).some((it) => it.box),
+      "Release all: each column's background becomes its new column's own (no box)", JSON.stringify(c2 && c2.sections));
+    D.querySelector(`#outline [data-path='${JSON.stringify(["#layout"])}']`).click(); await wait();
+    check(!gapField(), "released, with no footer: the Layout's gap isn't shown (it does nothing there)", "");
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "BACKGROUNDS_TEST_FAIL" : "BACKGROUNDS_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

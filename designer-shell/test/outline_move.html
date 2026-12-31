@@ -1,0 +1,187 @@
+<!doctype html>
+<!--
+  Moving rows, columns and bands into another parent in the builder's Outline (the shared core's C.spot, C.take,
+  C.place): a row into another column (after a row there, on its lower half), a row onto a column (at its end), a
+  column into another band (onto the band: at its end), the last row of a column moved out (the column keeps a plain
+  row), a row onto a page (at the end of its last column) and onto another page's row; what stands in each goes with
+  it, keeps its place and stays valid; each move one undo step. Drives the real builder in a frame with its own
+  fixture layout and sheet; the builder's saved state is put back afterwards.
+
+  The builder needs the shared core beside it (../../editor-server-framework/core from its folder), as installed or
+  as the scratch copy is laid out: designer-shell/{builder,test} next to plugin-panels-framework/builder and editor-server-framework/core. Serve
+  that folder over http and open this page; ?builder=<url> points it at another copy of index.html.
+  Result: the page title, OUTLINE_MOVE_TEST_PASS or OUTLINE_MOVE_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Outline move test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } .pass { color: #7c7; } .fail { color: #e66; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  // ---------- the fixture ----------
+  const param = (index, name, extra) => Object.assign({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" }, extra || {});
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1,
+    plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: ["A", "B", "C", "D", "E", "F", "G"].map((n, i) => param(i + 1, n, { steps: 3, step_names: ["One", "Two", "Three"], text: "One", min_text: "One", max_text: "Three" })) };
+  // Page Main: band 1 of two columns (column 1: A and B in row 1, C in row 2 pinned 40; column 2: D), band 2 of one
+  // column (E). Page Mod: one column of one row (F, G).
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Outline move fixture", padding: 0, title: false,
+    toolbar: { pages: true, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    pages: [
+      { name: "Main", columns: [{ items: [{ canvas: [
+        { dropdown: "A", width: 54, x: 4, y: 9, section: "c1r1" },
+        { dropdown: "B", width: 54, x: 62, y: 9, section: "c1r1" },
+        { dropdown: "C", width: 54, x: 4, y: 104, section: "c1r2" },
+        { dropdown: "D", width: 54, x: 130, y: 9, section: "c2r1" },
+        { dropdown: "E", width: 54, x: 4, y: 150, section: "b2c1r1" },
+      ], width: 250, height: 180, sections: { bands: [
+        { columns: [{ rows: [1, 1], pins: [null, 40] }, { rows: [1], divider: true }] },
+        { divider: true, pin: 40, columns: [{ rows: [1] }] },
+      ] } }] }] },
+      { name: "Mod", columns: [{ items: [{ canvas: [
+        { dropdown: "F", width: 54, x: 4, y: 9 },
+        { dropdown: "G", width: 54, x: 70, y: 9 },
+      ], width: 250, height: 180 }] }] },
+    ] };
+
+  const kept = localStorage.getItem(KEY);
+  localStorage.setItem(KEY, JSON.stringify({ file, fileName: "outline-move-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+  const frame = document.createElement("iframe");
+  frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+  document.body.append(frame);
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  await wait(800);
+
+  try {
+    const W = frame.contentWindow, D = W.document;
+    const saved = () => JSON.parse(W.localStorage.getItem(KEY)).file;
+    const CV = (pg) => ["pages", pg, "columns", 0, "items", 0];
+    const cv = (pg) => saved().pages[pg].columns[0].items[0];
+    const sec = (pg) => cv(pg).sections;
+    /** Where knob n is: [page, section] (a canvas without sections: section c1r1). */
+    const where = (n) => { for (const pg of [0, 1]) { const it = (cv(pg).canvas || []).find((x) => x.dropdown === n); if (it) return [pg, it.section || "c1r1"]; } return null; };
+    const item = (n) => { for (const pg of [0, 1]) { const it = (cv(pg).canvas || []).find((x) => x.dropdown === n); if (it) return it; } return null; };
+    const E = (pg, ...rest) => CV(pg).concat("sections", ...rest);
+    const row = (path) => [...D.querySelectorAll("#outline .on-row, #outline .on-zone")].find((n) => n.dataset.path === JSON.stringify(path));
+    const toasts = [];
+    new W.MutationObserver(() => D.querySelectorAll("[class*=toast]").forEach((e) => { const t = e.innerText.trim(); if (t && !toasts.includes(t)) toasts.push(t); }))
+      .observe(D.body, { subtree: true, childList: true, characterData: true });
+    const errors = () => [...D.querySelectorAll("#problems li")].map((l) => l.innerText).filter((t) => /overlap|in the way|would need|error/i.test(t));
+    /** Drags the Outline entry at path `from` onto the one at `onto`, `frac` of the way down it (measured once the drag has started). */
+    const drag = async (from, onto, frac) => {
+      const a = row(from), b = row(onto);
+      if (!a || !b) throw new Error(`no Outline entry for ${JSON.stringify(a ? onto : from)}`);
+      const dt = new W.DataTransfer();
+      a.dispatchEvent(new W.DragEvent("dragstart", { bubbles: true, dataTransfer: dt }));
+      const r = b.getBoundingClientRect(), y = r.top + r.height * (frac === undefined ? 0.5 : frac);
+      b.dispatchEvent(new W.DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+      b.dispatchEvent(new W.DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+      a.dispatchEvent(new W.DragEvent("dragend", { bubbles: true, dataTransfer: dt }));
+      await wait();
+    };
+    const undo = async () => { D.dispatchEvent(new W.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); await wait(); };
+    check(!errors().length, "the fixture has no problems", errors().join(" | "));
+    const base = JSON.stringify(saved());
+    const gap = (a, b) => [item(a).x - item(b).x, item(a).y - item(b).y].join();
+    const ab = gap("A", "B");
+
+    // a row into another column: band 1's column 1 row 1 (A, B) onto column 2's row 1 (D), its lower half: after it
+    await drag(E(0, "bands", 0, "columns", 0, "rows", 0), E(0, "bands", 0, "columns", 1, "rows", 0), 0.8);
+    let c = sec(0).bands[0].columns;
+    check(where("A").join() === "0,c2r2" && where("B").join() === "0,c2r2" && where("D").join() === "0,c2r1" && where("C").join() === "0,c1r1",
+      "a row dropped on a row of another column (its lower half): it goes after it there, with what stands in it; the row below it moves up", ["A", "B", "C", "D"].map((n) => n + " " + where(n)).join(", "));
+    check(c[0].rows.length === 1 && JSON.stringify(c[0].pins) === "[40]" && c[1].rows.length === 2 && !c[1].pins, "the column it left keeps the pinned row; the other gets the moved row, unpinned as it was", JSON.stringify(c));
+    // (fitted to its columns, a column with a divider draws its items the divider's width to the left: PP's own rule, as D
+    // on opening, 130 to 128)
+    const near = (g) => { const [x, y] = g.split(",").map(Number), [x0, y0] = ab.split(",").map(Number); return Math.abs(x - x0) <= 2 && y === y0; };
+    check(near(gap("A", "B")) && where("A")[1] === "c2r2" && !errors().length, "its knobs keep their places relative to each other, in their new column; no problems", `${gap("A", "B")} / ${ab}; ${errors().join(" | ")}`);
+    const selected = row(E(0, "bands", 0, "columns", 1, "rows", 1));
+    check(selected && selected.classList.contains("sel"), "the moved row is selected where it is now");
+    await undo();
+    check(JSON.stringify(saved()) === base, "one undo puts it all back");
+
+    // a row onto a column: at its end
+    await drag(E(0, "bands", 0, "columns", 0, "rows", 1), E(0, "bands", 0, "columns", 1), 0.5);
+    c = sec(0).bands[0].columns;
+    check(where("C").join() === "0,c2r2" && JSON.stringify(c[1].pins) === "[null,40]" && !c[0].pins && !errors().length, "a row dropped on another column: at its end, with its pin", JSON.stringify({ C: where("C"), c, errs: errors() }));
+    await undo();
+
+    // a column into another band: band 1's column 2 (D) onto band 2: at its end; band 1 keeps column 1
+    await drag(E(0, "bands", 0, "columns", 1), E(0, "bands", 1), 0.5);
+    const bs = sec(0).bands;
+    check(where("D").join() === "0,b2c2r1" && where("E").join() === "0,b2c1r1" && bs[0].columns.length === 1 && bs[1].columns.length === 2 && !errors().length,
+      "a column dropped on another band: its last column, with what stands in it", JSON.stringify({ D: where("D"), bands: bs.map((b) => (b.columns || []).length), errs: errors() }));
+    check(bs[1].columns[1].divider === undefined, "it doesn't take its divider along", JSON.stringify(bs[1].columns));
+    await undo();
+    check(JSON.stringify(saved()) === base, "undo puts the column back");
+
+    // the last row of a column moved out: the column keeps a plain row, and stays valid
+    await drag(E(0, "bands", 0, "columns", 1, "rows", 0), E(0, "bands", 0, "columns", 0), 0.5);
+    c = sec(0).bands[0].columns;
+    check(where("D").join() === "0,c1r3" && c.length === 2 && (c[1].rows || [1]).length === 1 && !errors().length, "a column's only row moved out: the column stays, with a plain row, empty", JSON.stringify({ D: where("D"), c, errs: errors() }));
+    await undo();
+
+    // a row onto another page's row: it goes to that page, with its knobs
+    await drag(E(0, "bands", 0, "columns", 0, "rows", 0), CV(1), 0.5);
+    const s1 = sec(1);
+    check(where("A").join() === "1,c1r2" && where("B").join() === "1,c1r2" && where("F").join() === "1,c1r1" && s1 && s1.columns[0].rows.length === 2 && where("C").join() === "0,c1r1",
+      "a row dropped on another page: at the end of its column, which gets rows; the page it left keeps its pinned row", JSON.stringify({ A: where("A"), F: where("F"), s1, s0: sec(0).bands[0].columns[0], t: toasts.slice(-1) }));
+    check(near(gap("A", "B")) && !errors().length, "its knobs keep their places relative to each other; no problems", `${gap("A", "B")}; ${errors().join(" | ")}`);
+    await undo();
+    check(JSON.stringify(saved().pages[0]) === JSON.stringify(JSON.parse(base).pages[0]) && where("A").join() === "0,c1r1" && where("F")[0] === 1 && !sec(1), "one undo puts it back on its own page; the other page has no rows again", JSON.stringify({ A: where("A"), s1: sec(1) }));
+
+    // refused: a column into what it holds is impossible here (nothing nests), so: a band onto a row says what it can do
+    const seen = toasts.length;
+    const now = JSON.stringify(saved());
+    await drag(E(0, "bands", 1), E(0, "bands", 0, "columns", 0, "rows", 0), 0.5);
+    check(JSON.stringify(saved()) === now && toasts.slice(seen).some((t) => /a band goes before or after another band/.test(t)), "a band dropped on a row: refused, saying what a band can do", toasts.slice(seen).join(" | "));
+
+    // a page of fixed width (it doesn't grow): the column the row lands in widens, by its weight, to hold it as it stood
+    const fixed = JSON.parse(JSON.stringify(file));
+    fixed.width = 300;
+    fixed.pages[0].columns[0].items[0].sections.bands[0].columns[0].size = 3; // column 2 a quarter: 75, narrower than A and B side by side (112)
+    fixed.pages[0].columns[0].items[0].sections.bands[0].columns[1].size = 1;
+    fixed.pages[0].columns[0].items[0].canvas.find((x) => x.dropdown === "D").x = 228;
+    W.localStorage.setItem(KEY, JSON.stringify({ file: fixed, fileName: "outline-move-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    W.location.reload();
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(800);
+    { const W2 = frame.contentWindow, D2 = W2.document, saved2 = () => JSON.parse(W2.localStorage.getItem(KEY)).file;
+      const it = (n) => saved2().pages[0].columns[0].items[0].canvas.find((x) => x.dropdown === n);
+      const row2 = (path) => [...D2.querySelectorAll("#outline .on-row, #outline .on-zone")].find((n) => n.dataset.path === JSON.stringify(path));
+      const ab2 = it("A").x - it("B").x, a = row2(E(0, "bands", 0, "columns", 0, "rows", 0)), b = row2(E(0, "bands", 0, "columns", 1, "rows", 0));
+      if (!a || !b) throw new Error("no Outline entries on the fixed-width page");
+      const dt = new W2.DataTransfer();
+      a.dispatchEvent(new W2.DragEvent("dragstart", { bubbles: true, dataTransfer: dt }));
+      const r = b.getBoundingClientRect(), y = r.top + r.height * 0.8;
+      b.dispatchEvent(new W2.DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+      b.dispatchEvent(new W2.DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+      a.dispatchEvent(new W2.DragEvent("dragend", { bubbles: true, dataTransfer: dt }));
+      await wait();
+      const cols = saved2().pages[0].columns[0].items[0].sections.bands[0].columns, probs = [...D2.querySelectorAll("#problems li")].map((l) => l.innerText).filter((t) => /overlap|in the way|would need|error/i.test(t));
+      check(it("A").section === "c2r2" && Math.abs((it("A").x - it("B").x) - ab2) <= 2 && cols[1].size > 1 && !probs.length,
+        "a fixed-width page: the column it lands in widens (its size) to hold the row as it stood; no problems", JSON.stringify({ A: it("A"), B: it("B"), ab2, cols, probs })); }
+  } catch (e) {
+    check(false, "the test ran", e.message);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "OUTLINE_MOVE_TEST_FAIL" : "OUTLINE_MOVE_TEST_PASS";
+  document.title = result;
+  out.innerHTML = lines.map((l) => `<span class="${l.startsWith("PASS") ? "pass" : "fail"}">${l.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</span>`).join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

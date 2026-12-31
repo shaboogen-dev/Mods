@@ -1,6 +1,6 @@
-import com.bitwig.mods.notificationhistory.DotRoute;
-import com.bitwig.mods.notificationhistory.History;
-import com.bitwig.mods.notificationhistory.PastText;
+import patchbay.mods.notification_history.DotRoute;
+import patchbay.mods.notification_history.History;
+import patchbay.mods.notification_history.PastText;
 
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -144,6 +144,57 @@ public final class HistoryTest {
         eq(PastText.message("14:32", "  "), "14:32", "a blank text: just the time");
         eq(PastText.task(false, "14:32"), "Finished · 14:32", "a finished task");
         eq(PastText.task(true, "14:32"), "Cancelled · 14:32", "a cancelled task");
+
+        // repeats straight after one another are one row, counted
+        History<Object, String> rep = new History<>(10, clock::get);
+        List<String> repShown = new ArrayList<>();
+        rep.sink(new History.Sink<>() {
+            @Override
+            public void added(String e) {
+                repShown.add(0, e);
+            }
+
+            @Override
+            public void removed(String e) {
+                repShown.remove(e);
+            }
+
+            @Override
+            public void cleared() {
+                repShown.clear();
+            }
+        });
+        rep.repeats((newest, top) -> {
+            String base = top.replaceAll(" x\\d+$", "");
+            if (!base.equals(newest)) return null;
+            int n = top.equals(base) ? 1 : Integer.parseInt(top.substring(top.lastIndexOf('x') + 1));
+            return newest + " x" + (n + 1);
+        });
+        for (String w : new String[] {"a", "a", "a", "b", "a"}) {
+            Object live = new Object();
+            rep.shown(live);
+            rep.ended(live, at -> w);
+        }
+        eq(rep.entries(), List.of("a", "b", "a x3"), "three a's in a row are one row; b breaks the run");
+        eq(repShown, rep.entries(), "the list Bitwig shows follows the merge");
+        History<Object, String> plain = new History<>(10, clock::get);
+        for (int i = 0; i < 2; i++) {
+            Object live = new Object();
+            plain.shown(live);
+            plain.ended(live, at -> "same");
+        }
+        eq(plain.entries().size(), 2, "without repeats every entry is a row");
+
+        eq(PastText.repeated("14:32 · Disk full", 1), "14:32 · Disk full", "once: no count");
+        eq(PastText.repeated("14:32 · Disk full", 3), "14:32 · Disk full (3 times)", "three times");
+        check(PastText.messageKey("ERROR", "Export", "Disk full").equals(PastText.messageKey("ERROR", "Export ", " Disk full")),
+              "a message's key ignores spaces at the ends");
+        check(!PastText.messageKey("ERROR", "Export", "Disk full").equals(PastText.messageKey("WARNING", "Export", "Disk full")),
+              "another severity isn't a repeat");
+        check(!PastText.messageKey("ERROR", "Export", "a").equals(PastText.messageKey("ERROR", "Export", "b")),
+              "other words aren't a repeat");
+        check(!PastText.taskKey(false, "Scan").equals(PastText.taskKey(true, "Scan")), "finished and cancelled aren't repeats");
+        check(!PastText.taskKey(false, "Scan").equals(PastText.messageKey("INFORMATION", "Scan", "")), "a task isn't a message");
 
         System.out.println("HistoryTest OK (" + checks + " checks)");
     }

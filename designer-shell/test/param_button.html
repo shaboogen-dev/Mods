@@ -1,0 +1,135 @@
+<!doctype html>
+<!--
+  Parameter buttons (r17): Add › Button asks for a page button or a parameter button; the parameter list's "+ Button"
+  adds one for that parameter; the inspector sets its parameter and its press (flip, the default, or momentary); the
+  preview draws Bitwig's push button (never lit, as a page button's arrow); a press that isn't flip or momentary is an
+  error, a parameter with more than two steps a warning. Drives the real builder in a frame with its own fixture; the
+  builder's saved state is put back afterwards.
+
+  Laid out and opened as outline_drag.html (designer-shell/{builder,test} beside plugin-panels-framework/builder and editor-server-framework/core,
+  served over http; ?builder=<url> for another copy). Result: the page title, PARAM_BUTTON_TEST_PASS or
+  PARAM_BUTTON_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parameter button test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name, extra) => Object.assign({ index, id: "PID" + index, name, value: 0, text: "Off", steps: 2, step_names: ["Off", "On"], min_text: "Off", max_text: "On" }, extra || {});
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "Clear"), param(2, "Freeze", { value: 1, text: "On" }), param(3, "Mode", { steps: 4, step_names: ["A", "B", "C", "D"], text: "A" })] };
+  // one page canvas, one cell
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Parameter button fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [], width: 300, height: 160 }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const load = async (f) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "param-button-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+  };
+
+  try {
+    await load(file);
+    let W = frame.contentWindow, D = W.document;
+    const items = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0].canvas;
+    const buttons = () => items().filter((x) => "button" in x);
+    const problems = () => [...D.querySelectorAll("#problems li")].map((l) => l.innerText.replace(/\s+/g, " "));
+    const listItems = () => [...D.querySelectorAll(".picker li, .picker [role=option], .picker .opt, .list li")];
+
+    // Add › Button asks which
+    const add = [...D.querySelectorAll(".palette button")].find((b) => /^Button/.test(b.textContent.trim()));
+    check(!!add && !add.dataset.add, "Add › Button is a menu, not a page button straight away", add ? add.textContent : "no Button in the palette");
+    add.click(); await wait(200);
+    const opts = [...D.querySelectorAll("*")].filter((e) => e.children.length === 0 && /^(Page button|Parameter button)$/.test(e.textContent.trim()));
+    check(opts.length === 2, "it offers a page button and a parameter button", opts.map((o) => o.textContent.trim()).join(", "));
+    /** Picks an entry in the open list (the core's list picks on mousedown, as a user's press). */
+    const pick = (t) => { const r = [...D.querySelectorAll(".picker-row")].find((e) => e.querySelector(".pt") && e.querySelector(".pt").textContent.trim() === t); if (!r) throw new Error("no " + t + " in the list"); r.dispatchEvent(new W.MouseEvent("mousedown", { bubbles: true, cancelable: true })); };
+    pick("Parameter button"); await wait();
+    check(buttons().length === 1 && buttons()[0].button === "" && !items().some((x) => "page" in x), "Parameter button adds a button with no parameter yet", JSON.stringify(items()));
+    check(problems().some((t) => /no parameter given/.test(t)), "with no parameter it is listed in Problems", problems().join(" | "));
+
+    add.click(); await wait(200);
+    pick("Page button"); await wait();
+    check(items().some((x) => x.page === "next"), "Page button still adds a page button (next page)", JSON.stringify(items().map((x) => Object.keys(x)[0])));
+
+    // + Button in the parameter list
+    await load(file); W = frame.contentWindow; D = W.document;
+    const row = [...D.querySelectorAll("div.param")].find((r) => r.querySelector(".pname") && r.querySelector(".pname").textContent.trim() === "Clear");
+    if (!row) throw new Error("no parameter row for Clear");
+    row.click(); await wait(250);
+    let plus = [...D.querySelectorAll(".pactions button")].find((b) => b.textContent === "+ Button");
+    if (!plus) { (row.querySelector("button, .more, [title*=options]") || row).click(); await wait(250); plus = [...D.querySelectorAll(".pactions button")].find((b) => b.textContent === "+ Button"); }
+    const toggleFirst = plus && plus.previousElementSibling && plus.previousElementSibling.textContent;
+    check(!!plus && toggleFirst === "+ Toggle", "the parameter list has + Button, after + Toggle", toggleFirst || "no + Button");
+    plus.click(); await wait();
+    const b0 = buttons()[0];
+    check(b0 && b0.button === "Clear" && b0.press === undefined, "+ Button adds a button for that parameter, flip by default (press left out)", JSON.stringify(b0));
+
+    // the inspector: parameter and press
+    const field = (re) => [...D.querySelectorAll("#inspector .field")].find((x) => re.test(x.querySelector("label") ? x.querySelector("label").innerText : x.innerText));
+    const pf = field(/^parameter/), sf = field(/^press/);
+    check(!field(/^label font/) && !field(/^label colour/) && [...D.querySelectorAll("#inspector h3")].some((h) => /Alternatives/.test(h.textContent)),
+      "no label font or colour on a button (Bitwig's push button), and its Alternatives");
+    check(!!pf && !!sf,"the inspector shows the parameter and the press", [pf && "parameter", sf && "press"].filter(Boolean).join(", "));
+    const sel = sf.querySelector("select");
+    sel.value = JSON.stringify("momentary"); // the core's select keeps its values as JSON
+    sel.dispatchEvent(new W.Event("change", { bubbles: true })); await wait();
+    check(buttons()[0].press === "momentary", "press: momentary is saved", JSON.stringify(buttons()[0]));
+    const inp = field(/^parameter/).querySelector("input");
+    inp.focus(); inp.value = "Freeze"; inp.dispatchEvent(new W.Event("input", { bubbles: true }));
+    inp.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); inp.blur(); await wait();
+    check(buttons()[0].button === "Freeze", "the parameter can be changed in the inspector", JSON.stringify(buttons()[0]));
+
+    // the preview: Bitwig's push button, never lit (Freeze is on)
+    const face = [...D.querySelectorAll(".pv-button")].find((n) => n.textContent.trim() === "Freeze");
+    check(!!face && !face.classList.contains("on"), "the preview draws a push button with the parameter's name, not lit", face ? face.className : "no button face named Freeze");
+
+    // a toggle: its parameter's name by default, no text with "label": false (Bitwig draws the plain button)
+    const labels = JSON.parse(JSON.stringify(file));
+    labels.columns[0].items[0].canvas = [{ toggle: "Clear", x: 4, y: 4, width: 54 }, { toggle: "Freeze", label: false, x: 70, y: 4, width: 54 }, { toggle: "Clear", label: "Own", x: 140, y: 4, width: 54 }];
+    await load(labels); W = frame.contentWindow; D = W.document;
+    const faces = [...D.querySelectorAll(".pv-button.pv-placed")].map((n) => n.textContent.trim());
+    check(faces.join("|") === "Clear||Own", "a toggle with label false shows no text, the others their name or label", JSON.stringify(faces));
+
+    // validation
+    const bad = JSON.parse(JSON.stringify(file));
+    bad.columns[0].items[0].canvas = [{ button: "Clear", press: "hold", x: 4, y: 4, width: 54 }, { button: "Mode", x: 70, y: 4, width: 54 },
+      { toggle: "Freeze", press: "flip", x: 140, y: 4, width: 54 }, { button: "Freeze", size: 34, x: 4, y: 60, width: 54 },
+      { button: "Clear", x: 70, y: 60, width: 54, alternatives: [{ when: { param: "Mode", values: ["B"] }, bind: "Freeze" }] }];
+    await load(bad); W = frame.contentWindow; D = W.document; await wait(300);
+    check(problems().some((t) => /press/.test(t) && /flip/.test(t) && /momentary/.test(t)), "a press that isn't flip or momentary is an error", problems().join(" | "));
+    check(problems().some((t) => /Mode/.test(t) && /4 steps/.test(t) && /button only sets 0 or 1/.test(t)), "a parameter with more than two steps is a warning", problems().join(" | "));
+    // as Layouts reads it: press only on a button; a button takes no knob or value keys; alternatives are fine
+    check(problems().some((t) => /press is for a button/.test(t) && /canvas\.2/.test(t)), "press on another kind is an error", problems().join(" | "));
+    check(problems().some((t) => /a button takes no size/.test(t) && /canvas\.3/.test(t)), "a knob's size on a button is an error", problems().join(" | "));
+    check(!problems().some((t) => /canvas\.4/.test(t)), "a button with alternatives is fine", problems().filter((t) => /canvas\.4/.test(t)).join(" | "));
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "PARAM_BUTTON_TEST_FAIL" : "PARAM_BUTTON_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

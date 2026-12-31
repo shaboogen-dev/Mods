@@ -1,0 +1,96 @@
+<!doctype html>
+<!--
+  Same width / Same height for sections selected together: Ctrl-click in the Outline adds a column, Ctrl+A selects a
+  selected column's siblings, and the bar's Same width gives them one width: every one pinned at the first selected
+  pinned one's pin (one not pinned is pinned too), or with none pinned at the first one's drawn length, as one undo step. A column and a row together: greyed out, saying why. No Even split in the inspector.
+  Drives the real builder in a frame (1500 wide); the builder's saved state is put back afterwards.
+
+  Laid out and opened as outline_drag.html (designer-shell/{builder,test} beside plugin-panels-framework/builder and editor-server-framework/core,
+  served over http; ?builder=<url> for another copy). Result: the page title, SECTION_EQUAL_TEST_PASS or
+  SECTION_EQUAL_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Section equal test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name) => ({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" });
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "A")] };
+  // a canvas of four columns: two pinned (120, 80), two sharing the rest (weights 1 and 2); column 3 has two rows
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Section equal fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [{ knob: "A", size: 34, width: 54, x: 20, y: 20, section: "c1r1" }],
+      width: 400, height: 200, sections: { columns: [{ pin: 120 }, { pin: 80 }, { rows: [1, 3] }, { size: 2 }] } }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  localStorage.setItem(KEY, JSON.stringify({ file, fileName: "section-equal-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+  frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  await wait(900);
+
+  try {
+    const W = frame.contentWindow, D = W.document;
+    const sections = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0].sections;
+    const text = (r) => r.innerText.replace(/\s+/g, " ").trim();
+    const entries = (kind) => [...D.querySelectorAll("#outline .on-row")].filter((e) => new RegExp("^" + kind + " \\d+").test(text(e)));
+    const click = async (e, ctrl) => { e.dispatchEvent(new W.MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: !!ctrl })); await wait(); };
+    const btn = () => D.querySelector(".arrange-bar button");
+    const shown = () => !D.querySelector(".arrange").classList.contains("off");
+    const col = (i) => entries("column")[i];
+    const row = (c, r) => { let k = 0; for (const e of D.querySelectorAll("#outline .on-row")) { const m = /^(column|row) (\d+)/.exec(text(e)); if (!m) continue; if (m[1] === "column") k = +m[2]; else if (k === c && +m[2] === r) return e; } return null; }; // asked again each time: the Outline is drawn again on every click
+    check(entries("column").length === 4, "the canvas's four columns are in the Outline", entries("column").map(text).join(" | "));
+    await click(col(0));
+    check(![...D.querySelectorAll("#inspector button")].some((b) => /Even split/.test(b.textContent)), "no Even split in the inspector", "");
+    await click(col(1), true);
+    let b = btn();
+    check(shown() && b && b.dataset.do === "width" && !b.disabled, "two columns selected with Ctrl-click: Same width on the bar", b && [b.dataset.do, b.disabled, b.title].join(" / "));
+    check(/2 columns/.test(D.querySelector("#inspector").innerText), "the inspector says what is selected", D.querySelector("#inspector").innerText.slice(0, 100));
+    await click(col(0));
+    D.dispatchEvent(new W.KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true })); await wait();
+    b = btn();
+    check(b && /every one is pinned at the first selected pinned one's width/.test(b.title) && /not pinned are pinned too/.test(b.title), "Ctrl+A with a column selected: all four, and the bar says each is pinned", b && b.title);
+    if (b) { const before = JSON.stringify(sections()); b.click(); await wait();
+      const c = sections().columns;
+      check(c.every((q) => q.pin === 120), "pressed: every one pinned at 120, the two that shared too", JSON.stringify(c));
+      D.dispatchEvent(new W.KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })); await wait();
+      const u = sections().columns;
+      check(JSON.stringify(sections()) === before && u[1].pin === 80 && u[2].pin === undefined, "one undo puts all four back", JSON.stringify(u));
+      D.dispatchEvent(new W.KeyboardEvent("keydown", { key: "y", ctrlKey: true, bubbles: true })); await wait();
+      check(sections().columns.every((q) => q.pin === 120), "redo pins them again", JSON.stringify(sections().columns)); }
+    if (row(3, 2)) {
+      await click(row(3, 1)); await click(row(3, 2), true);
+      b = btn();
+      check(b && b.dataset.do === "height" && !b.disabled, "two rows of a column: Same height", b && b.title);
+      if (b) { b.click(); await wait(); const c3 = sections().columns[2], ps = c3.pins || []; check(ps.length === 2 && ps[0] > 0 && ps[0] === ps[1], "pressed: its rows, which shared, both pinned at the first one's drawn height", JSON.stringify(c3)); }
+      await click(col(0)); await click(row(3, 1), true);
+      b = btn();
+      check(b && b.disabled && /one kind/.test(b.title), "a column and a row: greyed out, saying why", b && b.title);
+    } else check(false, "column 3's rows are in the Outline", [...D.querySelectorAll("#outline .on-row")].map(text).join(" | "));
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "SECTION_EQUAL_TEST_FAIL" : "SECTION_EQUAL_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

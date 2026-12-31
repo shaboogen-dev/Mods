@@ -1,0 +1,97 @@
+<!doctype html>
+<!--
+  Offline test of Designer: Shell's keys during a drag (Escape puts everything back, no other command runs), arrow keys
+  at a canvas's edge, and numbers typed after a refused one, with what Undo and Redo hold. Served as the other pages here;
+  its title ends DRAG_KEYS_TEST_PASS or DRAG_KEYS_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drag keys test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const param = (index, name, extra) => Object.assign({ index, id: "PID" + index, name, value: 0.5, text: "50 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" }, extra || {});
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [param(1, "Gain"), param(2, "Mode", { steps: 4, step_names: ["A", "B", "C", "D"], text: "A" })] };
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Drag keys fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [
+      { knob: "Gain", label: "Gain", width: 60, x: 10, y: 20 },
+      { knob: "Mode", label: "Mode", width: 60, x: 90, y: 20 },
+    ], width: 200, height: 212 }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  localStorage.setItem(KEY, JSON.stringify({ file, fileName: "drag-keys-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+  frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  await wait(900);
+
+  try {
+    const W = frame.contentWindow, D = W.document, ed = W.EditorCore.current;
+    const path = (i) => ["columns", 0, "items", 0, "canvas", i], home = () => ed.target.doc().file.columns[0].items[0].canvas;
+    const at = () => JSON.stringify(home().map((n) => [n.x, n.y])), is = (a, b, what) => check(JSON.stringify(a) === JSON.stringify(b), what, JSON.stringify(a) === JSON.stringify(b) ? "" : `${JSON.stringify(a)}, not ${JSON.stringify(b)}`);
+    const node = (i) => [...D.querySelectorAll(".pv-placed")].find((n) => n.dataset.path === JSON.stringify(path(i)));
+    const key = async (k, more) => { D.body.dispatchEvent(new W.KeyboardEvent("keydown", Object.assign({ key: k, bubbles: true, cancelable: true }, more))); await wait(60); };
+    const fire = (t, n, x, y) => n.dispatchEvent(new W.PointerEvent(t, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x, clientY: y, pointerId: 1, isPrimary: true }));
+    const drag = async (dx, dy, held) => { const b = node(0).getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; fire("pointerdown", node(0), x, y); for (let i = 1; i <= 4; i++) fire("pointermove", W, x + (dx * i) / 4, y + (dy * i) / 4); await held(); fire("pointermove", W, x + dx, y + dy); fire("pointerup", W, x + dx, y + dy); await wait(100); };
+    const redoable = async () => { ed.edit(() => { home()[0].y += 1; }); ed.undo(); await wait(60); };
+
+    const first = at(); await redoable();
+    let live = false; await drag(0, 90, async () => { live = at() !== first; await key("Escape"); });
+    is([live, at(), ed.history.canRedo], [true, first, true], "Escape during a drag: it is back where it was, and Redo stays");
+    await redoable(); await drag(0, 90, async () => { await key("Delete"); await key("ArrowRight"); await key("z", { ctrlKey: true }); });
+    is([home().length, home()[0].x, home()[0].y > 20], [2, 10, true], "Delete, Right and Ctrl+Z during a drag: nothing, and it goes on");
+    ed.undo(); is(at(), first, "one Undo takes it back");
+
+    // typed: Gain's X onto Mode, then a free one
+    ed.select(path(0)); await wait(150);
+    const field = (name) => { const l = [...D.querySelectorAll("#inspector label")].find((n) => n.textContent.trim().toLowerCase() === name); return l && (l.querySelector("input") || l.parentElement.querySelector("input")); };
+    const type = async (n, v) => { const i = field(n); i.focus(); i.value = v; i.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await wait(60); return i; };
+    await redoable(); ed.select(path(0)); await wait(150);
+    const x = await type("x", "80"); is([at(), ed.history.canRedo], [first, true], "an X onto the next item: refused, and Redo stays");
+    await type("x", "15"); is(home()[0].x, 15, "a good X in the same visit: taken");
+    x.dispatchEvent(new W.Event("blur")); const y = await type("y", "40"); y.dispatchEvent(new W.Event("blur"));
+    ed.undo(); is([home()[0].x, home()[0].y], [15, 20], "Undo: Y alone"); ed.undo(); is(at(), first, "Undo again: X");
+
+    // keys as a person presses them: on what has the focus. Text goes in through the browser's own editing (so its undo has it);
+    // a Ctrl+Z or Ctrl+Y the page leaves alone is then the browser's.
+    const put = async (text) => { D.activeElement.select(); D.execCommand("insertText", false, text); await wait(40); };
+    const press = async (k, more) => { const n = D.activeElement || D.body, e = new W.KeyboardEvent("keydown", Object.assign({ key: k, bubbles: true, cancelable: true }, more)); n.dispatchEvent(e);
+      const own = !e.defaultPrevented; if (own && more && more.ctrlKey) D.execCommand(k === "y" || more.shiftKey ? "redo" : "undo"); await wait(80); return own; };
+    const undo = () => press("z", { ctrlKey: true }), redo = () => press("y", { ctrlKey: true }), redo2 = () => press("Z", { ctrlKey: true, shiftKey: true });
+    ed.select(path(0)); await wait(150); field("x").focus(); await put("15"); await press("Enter"); field("y").focus(); await put("40"); await press("Enter");
+    const show = () => [home()[0].x, home()[0].y, field("x").value, field("y").value, D.activeElement === field("y")];
+    is(show(), [15, 40, "15", "40", true], "x, Enter, y, Enter"); await undo(); is(show(), [15, 20, "15", "20", true], "Ctrl+Z in y's field: y, and it keeps the focus");
+    await put("99"); await undo(); is(show(), [15, 20, "15", "20", true], "half typed: the typing alone"); await undo(); is(show(), [10, 20, "10", "20", true], "then x"); await redo(); await redo2(); is(show(), [15, 40, "15", "40", true], "Ctrl+Y and Ctrl+Shift+Z: both again");
+    await undo(); await undo(); ed.select([]);
+
+    // Gain at 10,20 and Mode at 90,20, both selected: Gain reaches the edge and stops them both
+    ed.select([path(0), path(1)]); await wait(150);
+    for (let i = 0; i < 4; i++) await key("ArrowLeft", { shiftKey: true });
+    is(home().map((n) => n.x), [0, 80], "Shift+Left past the left edge: both stop, as far apart as before");
+    for (let i = 0; i < 6; i++) await key("ArrowUp", { shiftKey: true });
+    is(home().map((n) => n.y), [0, 0], "and at the top");
+    await key("ArrowRight"); is(home().map((n) => n.x), [1, 81], "Right: both go");
+    ed.select(path(1)); await wait(150); for (let i = 0; i < 2; i++) await key("ArrowRight", { shiftKey: true });
+    is(home().map((n) => n.x), [1, 91], "one alone: it goes by itself");
+  } catch (e) { check(false, "the test ran", e.stack || e.message); }
+  if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  document.title = "Drag keys test " + (failed ? "DRAG_KEYS_TEST_FAIL" : "DRAG_KEYS_TEST_PASS");
+  out.textContent = lines.join("\n") + "\n" + (failed ? "DRAG_KEYS_TEST_FAIL" : "DRAG_KEYS_TEST_PASS");
+})();
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
     "id": "quantize-automation-points",
     "name": "Automation: Quantize Points",
     "area": "Automation",
-    "version": "0.1.0-dev.3",
+    "version": "1.0.0",
     "author": "shaboogen",
     "description": "Lets Bitwig's own Quantize move selected automation points to the grid, in arranger automation lanes and clip automation",
     "documentation": "readme"

@@ -1,0 +1,124 @@
+<!doctype html>
+<!--
+  The number control and the fader (r8): a number field (look, value bar, text_align) and a slider with a direction
+  (horizontal: Bitwig's row; vertical: an upright fader), drawn at their width and height; the inspector's fields; the
+  fader's direction turning its box; refusals as the framework's. Drives the real builder in a frame (1500 wide); the
+  builder's saved state is put back afterwards. Laid out and opened as bar_align.html. Result: the page title,
+  NUMBER_FADER_TEST_PASS or NUMBER_FADER_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Number and fader test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [{ index: 1, id: "PID1", name: "A", value: 0.25, text: "25 %", steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" }] };
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Number fixture", padding: 0, title: false,
+    columns: [{ items: [{ number: "A", width: 70, height: 22, look: "display", text_align: "center" }, { slider: "A", direction: "vertical", width: 18, height: 90 }, { slider: "A" }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  localStorage.setItem(KEY, JSON.stringify({ file, fileName: "number-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+  frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  await wait(900);
+
+  try {
+    const W = frame.contentWindow, D = W.document, PPB = W.PPB;
+    const saved = () => JSON.parse(W.localStorage.getItem(KEY)).file;
+    const item = (i) => saved().columns[0].items[i];
+    const field = (label, tag) => [...D.getElementById("inspector").querySelectorAll(".field")].filter((f) => {
+      const l = f.querySelector(":scope > label");
+      return l && l.textContent.trim().toLowerCase() === label;
+    }).map((f) => f.querySelector(tag)).find(Boolean);
+    const select = async (i) => { D.querySelector(`#outline [data-path='${JSON.stringify(["columns", 0, "items", i])}']`).click(); await wait(); };
+    const choose = async (label, value) => { const s = field(label, "select"); s.value = value; s.dispatchEvent(new W.Event("change", { bubbles: true })); await wait(); };
+    const errors = (f) => PPB.validate(f, sheet).filter((q) => q.level === "error").map((q) => q.message);
+
+    check(!errors(file).length, "the fixture (a number, a vertical and a horizontal slider) has no errors", errors(file).join(" | "));
+    const num = D.querySelector(".pv-number"), fad = D.querySelector(".pv-fader.vertical"), row = D.querySelector(".pv-slider");
+    check(!!num && num.style.width === "70px" && num.style.height === "22px" && num.classList.contains("fa-center") && /25 %/.test(num.textContent), "the number is drawn at its width and height, centred, with the value", num ? num.outerHTML.slice(0, 160) : "none");
+    const bar = () => { const t = D.querySelector(".pv-number .pv-numberbar"), f = t && t.querySelector(".pv-numberfill"), s = t && W.getComputedStyle(t); return t ? { lying: t.classList.contains("lying"), w: s.width, h: s.height, left: s.left, top: s.top, bottom: s.bottom, fill: f.style.width || f.style.height, fillColour: W.getComputedStyle(f).backgroundColor, track: s.backgroundColor } : null; };
+    let br = bar();
+    check(!!br && br.lying && parseFloat(br.fill) === 25 && br.h === "3px" && br.left === "3px" && br.bottom === "3px" && br.w === "64px", "with its value bar along the bottom (the default): 3 thick, 3 in from the edges, at the value", JSON.stringify(br));
+    // the looks' colours are Bitwig's field styles' (Default, Display, Inside Display); the text 5 in from each side, 4 more on the left with the bar
+    const T = W.EditorCore.theme, css = (prop, v) => { const e = D.createElement("i"); e.style[prop] = v; D.body.append(e); const c = W.getComputedStyle(e)[prop]; e.remove(); return c; };
+    const accent = css("color", T.colour("Accent") || T.colour("Accent (default)")), look = () => { const n = D.querySelector(".pv-number"), s = W.getComputedStyle(n); return { bg: s.backgroundColor, fg: s.color, left: s.paddingLeft, right: s.paddingRight }; };
+    let lk = look();
+    check(lk.fg === accent && lk.bg === "rgba(0, 0, 0, 0)" && lk.left === "5px" && lk.right === "5px", "display: the accent text on no background, 5 in from each side", JSON.stringify(lk) + " accent " + accent);
+    check(br && br.fillColour === accent && br.track === css("backgroundColor", T.colour("Grey 4")), "the bar: Grey 4, the value in the accent (dNN.TMF)", JSON.stringify(br));
+    check(!!fad && fad.style.width === "18px" && fad.style.height === "90px", "the vertical slider is an upright fader at its width and height", fad ? fad.style.cssText : "none");
+    check(!!row, "a slider without direction is Bitwig's row", "");
+    const add = [...D.querySelectorAll("button")].map((b) => b.textContent.trim());
+    check(add.includes("Number") && add.includes("Fader") && !add.includes("Slider"), "the palette offers Number and Fader (no Slider)", add.filter((t) => /Number|Fader|Slider/.test(t)).join(","));
+
+    await select(0);
+    check(!!field("look", "select") && !!field("value bar", "select") && !!field("text align", "select") && !!field("value font", "input"), "a number's inspector: look, value bar, text align, value font", "");
+    check(!!field("typing", "select") && !!field("snap", "select"), "and typing and snap, as a knob", "");
+    check(!!field("bar edge", "select"), "a Bar edge option beside the value bar", "");
+    await choose("bar edge", JSON.stringify("top"));
+    br = bar(); lk = look();
+    check(item(0).bar_edge === "top" && br && br.lying && br.top === "3px" && br.h === "3px" && br.left === "3px" && br.w === "64px" && parseFloat(br.fill) === 25 && lk.left === "5px",
+      "top: the strip lying along the top, 3 thick, 3 in from the edges, the text where it was", JSON.stringify(br) + " " + lk.left);
+    await choose("bar edge", JSON.stringify("left"));
+    br = bar(); lk = look();
+    check(item(0).bar_edge === "left" && br && !br.lying && br.w === "3px" && br.left === "3px" && br.top === "3px" && br.bottom === "3px" && br.h === "16px" && parseFloat(br.fill) === 25 && lk.left === "9px",
+      "left: Bitwig's upright strip, 3 wide, 3 in, the text 4 more to the right", JSON.stringify(br) + " " + lk.left);
+    await choose("bar edge", JSON.stringify("bottom"));
+    br = bar();
+    check(item(0).bar_edge === "bottom" && br && br.lying && br.bottom === "3px" && br.h === "3px", "and bottom again", JSON.stringify(item(0)));
+    await choose("value bar", "false");
+    check(item(0).bar === false && !D.querySelector(".pv-number .pv-numberbar"), "value bar off: written, and the bar goes", JSON.stringify(item(0)));
+    lk = look();
+    check(lk.left === "5px", "without the bar, the text is 5 in from the left", lk.left);
+    await choose("look", JSON.stringify("normal"));
+    lk = look();
+    check(item(0).look === "normal" && lk.fg === accent && lk.bg === css("backgroundColor", T.colour("Display Background")), "normal: the accent text on Display Background", JSON.stringify(lk));
+    await choose("look", JSON.stringify("white"));
+    lk = look();
+    check(lk.fg === css("color", T.colour("Dark Text")) && lk.bg === css("backgroundColor", T.colour("Field background")), "white: Dark Text on Field background", JSON.stringify(lk));
+    await choose("look", JSON.stringify("display"));
+
+    await select(1);
+    const dir = field("direction", "select");
+    check(!!dir && dir.value === JSON.stringify("vertical") && !!field("label", "input, select") && !!field("snap", "select"), "a vertical fader's inspector: direction, label, snap", dir ? dir.value : "no direction");
+    await choose("direction", JSON.stringify("horizontal"));
+    check(item(1).direction === "horizontal" && item(1).width === 90 && item(1).height === 18, "turned horizontal: its width and height swap", JSON.stringify(item(1)));
+    check(!field("label", "input, select") && !field("snap", "select"), "a horizontal slider offers no label or snap (Bitwig's own row)", "");
+    await choose("direction", JSON.stringify("vertical"));
+    check(item(1).direction === "vertical" && item(1).width === 18 && item(1).height === 90, "and back: upright again", JSON.stringify(item(1)));
+
+    await choose("kind", "number");
+    check(item(1).number === "A" && !("direction" in item(1)) && !("slider" in item(1)), "a fader changed to a number: no direction left", JSON.stringify(item(1)));
+    await choose("kind", "slider");
+    check(item(1).slider === "A" && item(1).direction === "vertical", "a number changed to the fader: upright", JSON.stringify(item(1)));
+
+    const bad = JSON.parse(JSON.stringify(file));
+    bad.columns[0].items.push({ knob: "A", look: "white" }, { number: "A", direction: "vertical" }, { number: "A", look: "shiny" }, { number: "A", text_align: "middle" }, { slider: "A", direction: "up" });
+    const e = errors(bad).join(" | ");
+    check(/look is for a number/.test(e) && /direction is for a slider/.test(e) && /look must be one of/.test(e) && /text_align must be one of/.test(e) && /direction must be one of/.test(e), "refused as the framework refuses them", e);
+    const warns = PPB.validate({ columns: [{ items: [{ slider: "A", label: "x", snap: { mode: "steps", steps: 4 } }] }] }, sheet).filter((q) => q.level === "warning").map((q) => q.message).join(" | ");
+    check(/no effect on a horizontal slider/.test(warns), "label or snap on a horizontal slider: a warning", warns);
+  } catch (e) {
+    check(false, "the test ran", String(e && e.stack || e));
+  }
+  if (kept !== null) localStorage.setItem(KEY, kept); else localStorage.removeItem(KEY);
+  document.title = failed ? "NUMBER_FADER_TEST_FAIL" : "NUMBER_FADER_TEST_PASS";
+  out.textContent = document.title + "\n" + lines.join("\n");
+})();
+</script>
+</body>
+</html>

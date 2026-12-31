@@ -1,0 +1,241 @@
+component oscilloscope_plus_device
+{
+   // Beat Oscilloscope: an oscilloscope whose sweep restarts on the transport's grid, every note value or every few
+   // bars, while the transport plays. The audio passes through unchanged; the scope watches it.
+   //
+   // Nitro: Panel Items' scope item draws. Eight of Bitwig's oscilloscope atoms per signal take turns of TURN samples:
+   // input A of atom j carries the code word below, positive during turn j and negative otherwise, so it rises through
+   // 0 once a cycle, at the start of the atom's turn, which starts the atom's capture. Input B carries the signal. The
+   // code word: 1 + position * 32 + flags, below 2^23, so a float holds it exactly. Position: this sample's number,
+   // modulo 2^18. Flags: bits 0-1 the resets so far, modulo 4 (the item finds a reset where it changes); bits 3-4 the
+   // signals to draw (1: signal 1). As the Oscilloscope Plus module's, with no free running. Plus 2^23 (below 2^24, so
+   // still exact) while the transport is in an odd 1/16 of the song: floor(position * 4) is odd. A timing tag only:
+   // every instance flips it on the same sample, where the transport crosses a 1/16 line, whatever its window, so the
+   // item can line up two instances' samples exactly. It comes from the transport, never from the audio, and moves
+   // nothing: the signal is sent as it is, on or off the grid.
+   //
+   // out2 (the second set of atoms' input B, never drawn: the item draws signal 1 only) carries the transport's position
+   // in 256ths of a beat, floor(position * 256) modulo 2^24 (exact in a float; it wraps after 65536 beats). Every instance
+   // on the transport has the same count on the same sample, and it steps every 256th of a beat (88 samples at 128 BPM,
+   // 48 kHz), so any two neighbouring samples the item receives can show an exact, numbered step: two instances line up
+   // from the first frames of each, whatever each track's timing. It is the transport's, not the audio's, and goes only to
+   // those atoms: never to the device's output, which is the input untouched.
+   //
+   // The transport governs everything: resets only while it plays; stopped, nothing (every code word negative, so no
+   // atom captures and the scope keeps exactly what it showed).
+   //
+   // Play from stop: the first thing is a clear, DELAY samples after the captures resume (so the item has a sample
+   // before the change and sees it even when it starts its history again after a pause). Then the window (WINDOW):
+   // - A note value (1/16, 1/8, 1/4, 1/2 of a whole note: 0.25, 0.5, 1, 2 beats) counts from each bar line: a reset
+   //   wherever the bar changes or floor((position - bar start) / value) changes. In an odd meter the last division of a
+   //   bar is shorter (1/2 in 3/4: at beats 0 and 2, then the next bar at 3).
+   // - 1, 2 or 4 bars: a reset wherever floor(position / (bars * bar length)) changes.
+   // - And wherever the position jumps back (a loop), which can stay in the same step of the grid.
+   // The bar: floor(position / bar length), the transport's bar length (in beats) now. No transport output gives the
+   // bar start itself, so this is exact under one time signature from the song's start, and drifts after a mid-song
+   // change (4/4 for 8 bars, then 3/4: lines at 33, 36 instead of 32, 35). Only barOf() knows how bars are found.
+   // A device added while the transport plays has nothing to clear: the next grid line starts the first sweep.
+
+   audio_inport f32<2> in;
+   value_inport bool playing;
+   audio_inport f64 beats;
+   // The transport's bar length in beats (4 in 4/4, 3.5 in 7/8).
+   audio_inport f64 barLength;
+   // WINDOW: 0 1/16, 1 1/8, 2 1/4, 3 1/2, 4 one bar, 5 two bars, 6 four bars.
+   value_inport i32 window;
+
+   audio_outport f32<2> thru;
+   audio_outport f32 out1;
+   audio_outport f32 out2;
+   // Input A of the eight atoms of each signal.
+   audio_outport f32 code0;
+   audio_outport f32 code1;
+   audio_outport f32 code2;
+   audio_outport f32 code3;
+   audio_outport f32 code4;
+   audio_outport f32 code5;
+   audio_outport f32 code6;
+   audio_outport f32 code7;
+
+   const i32 TURN = 640;
+   const i32 ATOMS = 8;
+   const i32 POSITIONS = 262144;
+   const i32 DELAY = 16;
+
+   i32 position = 0;
+   i32 count = 0;
+   i32 turn = 0;
+   i32 inTurn = 0;
+   // The sample before (any yet), the transport playing then and the position then.
+   bool started = false;
+   bool wasPlaying = false;
+   f64 lastBeats = 0;
+   // The clear still to come (samples); the bar and the grid step within it of the sample before.
+   i32 clearIn = 0;
+   f64 lastBar = 0;
+   f64 lastStep = 0;
+
+   // The bar a position is in. (Self-tracked bar starts would change only this and barStart.)
+   f64 barOf(f64 position, f64 length)
+   {
+      return floor(position / length);
+   }
+
+   f64 barStart(f64 bar, f64 length)
+   {
+      return bar * length;
+   }
+
+   process
+   {
+      thru = in;
+      const f32 s = (in[0] + in[1]) / 2;
+      out1 = s;
+      const f64 fine = floor(beats * 256.0);
+      out2 = (fine - 16777216.0 * floor(fine / 16777216.0)).f32;
+
+      bool reset = false;
+      if (playing)
+      {
+         const bool begins = !started || !wasPlaying;
+         const f64 length = fmax(barLength, 0.25);
+         f64 bar = 0;
+         f64 step = 0;
+         if (window >= 4)
+         {
+            // Whole bars: 1, 2 or 4 of them.
+            f64 bars = 1;
+            if (window == 5)
+            {
+               bars = 2;
+            }
+            if (window >= 6)
+            {
+               bars = 4;
+            }
+            step = floor(beats / (bars * length));
+         }
+         else
+         {
+            // A note value, counted from the bar line.
+            f64 value = 0.25;
+            if (window == 1)
+            {
+               value = 0.5;
+            }
+            if (window == 2)
+            {
+               value = 1;
+            }
+            if (window == 3)
+            {
+               value = 2;
+            }
+            bar = barOf(beats, length);
+            step = floor((beats - barStart(bar, length)) / value);
+         }
+         if (begins)
+         {
+            // Play starts (or the device starts while it plays); after a stop, clear first.
+            clearIn = 0;
+            if (started)
+            {
+               clearIn = DELAY + 1; // counted down from this sample: the clear comes DELAY samples after it
+            }
+         }
+         if (clearIn > 0)
+         {
+            clearIn = clearIn - 1;
+            if (clearIn == 0)
+            {
+               reset = true;
+            }
+         }
+         else if (!begins && (bar != lastBar || step != lastStep || beats < lastBeats))
+         {
+            reset = true;
+         }
+         lastBar = bar;
+         lastStep = step;
+      }
+      started = true;
+      wasPlaying = playing;
+      lastBeats = beats;
+      if (reset)
+      {
+         count = count + 1;
+         if (count > 3)
+         {
+            count = 0;
+         }
+      }
+
+      // The code word of this sample: signal 1 drawn, and the transport's 1/16 tag; negative everywhere while stopped
+      // (no capture).
+      const f64 sixteenth = floor(beats * 4.0);
+      i32 tag = 0;
+      if (sixteenth - 2.0 * floor(sixteenth / 2.0) > 0.5)
+      {
+         tag = 8388608;
+      }
+      const f32 code = (1 + position * 32 + count + 8 + tag).f32;
+      code0 = -code;
+      code1 = -code;
+      code2 = -code;
+      code3 = -code;
+      code4 = -code;
+      code5 = -code;
+      code6 = -code;
+      code7 = -code;
+      if (playing)
+      {
+         if (turn == 0)
+         {
+            code0 = code;
+         }
+         if (turn == 1)
+         {
+            code1 = code;
+         }
+         if (turn == 2)
+         {
+            code2 = code;
+         }
+         if (turn == 3)
+         {
+            code3 = code;
+         }
+         if (turn == 4)
+         {
+            code4 = code;
+         }
+         if (turn == 5)
+         {
+            code5 = code;
+         }
+         if (turn == 6)
+         {
+            code6 = code;
+         }
+         if (turn == 7)
+         {
+            code7 = code;
+         }
+      }
+      position = position + 1;
+      if (position >= POSITIONS)
+      {
+         position = 0;
+      }
+      inTurn = inTurn + 1;
+      if (inTurn >= TURN)
+      {
+         inTurn = 0;
+         turn = turn + 1;
+         if (turn >= ATOMS)
+         {
+            turn = 0;
+         }
+      }
+   }
+}

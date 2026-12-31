@@ -30,6 +30,6 @@ You can remove an alias by clicking the **X** exactly like removing a shortcut.
 * Aliases are not case sensitive, so `Sil` and `sil` are the same alias.
 * An alias works like an action name in the Commander in that the results list will continually filter down as you type.
 * Like shortcuts, aliases are active straight away and the file is updated as soon as you add or remove one.
-* Aliases are kept in Patchbay's settings folder (**Settings > Settings Folder** in Patchbay), in `mods/shortcut-aliases/config/commander-aliases.cfg`. These are kept separate from your Bitwig keymap and the file is created when you add your first alias.
+* Aliases are kept in Patchbay's settings folder (**Settings > Settings folder** in Patchbay), in `mods/shortcut-aliases/config/commander-aliases.cfg`. These are kept separate from your Bitwig keymap and the file is created when you add your first alias.
   * If you edit that file by hand and it can't be read, aliases are switched off until it's fixed and Bitwig is restarted. The reason is in the log.
 * This is a good mod to pair with **Commander: Enter Selects First Result** as it helps you trigger actions more quickly.

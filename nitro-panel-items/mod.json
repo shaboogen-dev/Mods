@@ -1,0 +1,35 @@
+{
+  "manifest_version": 2,
+  "mod": {
+    "id": "nitro-panel-items",
+    "name": "Nitro: Displays",
+    "area": "Nitro",
+    "version": "1.0.0",
+    "author": "shaboogen",
+    "description": "Displays for Nitro devices, modulators and Grid modules (a piano roll, an oscilloscope and a waveform worked out from settings), and a 3-band EQ display for shells",
+    "documentation": "readme"
+  },
+  "built_against": {
+    "bitwig_version": "6.1.4",
+    "platform": "windows",
+    "architecture": "x64"
+  },
+  "requires": [
+    { "id": "custom-device-registrar", "min_version": "1.9.0-dev.33" }
+  ],
+  "registrations": [
+    {
+      "id": "panel-items",
+      "consumer": "custom-device-registrar",
+      "descriptor": "panel-items.json",
+      "jar": "helper.jar"
+    }
+  ],
+  "resources": {
+    "readme": {
+      "kind": "file",
+      "path": "README.md",
+      "media_type": "text/markdown"
+    }
+  }
+}

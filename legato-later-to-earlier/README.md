@@ -1,19 +1,36 @@
 # Piano Roll: Make Legato (Later → Earlier)
 
-For Bitwig 6.0 to 6.1.4, on Windows, macOS and Linux. Needs Framework: Actions and Menus, Framework: Piano Roll and Framework: Notifications.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: legato-later-to-earlier
+>
+> **Prerequisites**: **Framework: Actions and Menus** 0.8.0-dev.1 or later, **Framework: Piano Roll** 0.1.0-dev.11 or later, and **Framework: Notifications** 0.3.0-dev.1 or later.
 
-Select notes in a note editor (arranger or clip launcher), then right-click one of them, or open the note toolbar's dropdown menu, and choose **Make Legato (Later → Earlier)**.
+## What does this do?
 
-Taking the selected notes in order of their starts, each note after the first starts where the note before it ends, whether they overlap or have a gap between them. Each note's end stays where it is, and pitch expression is left as it is, at the same times. A pair that already meets is left as it is. The edit is one Undo step.
+Bitwig's own Make Legato joins notes by moving the end of each note to the start of the next one.
 
-Bitwig's own Make Legato goes the other way: each selected note's end moves to the start of the next note.
+**Piano Roll: Make Legato (Later → Earlier)** goes the other way. Each selected note after the first is made to start where the note before it ends, whether there is a gap between them or they overlap. The end of each note stays where it is.
 
-A note it moves earlier doesn't shorten or remove notes that aren't selected: a note of the same pitch in the gap stays, overlapping the moved note.
+## How do you use it?
 
-It's a Bitwig action: it can be given a shortcut (Settings > Shortcuts) and run from the Commander, on the notes selected in the note editor. From a shortcut, the Commander or the toolbar dropdown, the selection must be in exactly one note editor; otherwise nothing happens (right-click the notes instead).
+1. Select two or more notes in a note editor, in an Arranger clip or a Launcher clip.
+2. Right-click one of them, or open the drop-down menu in the note toolbar, and choose **Make Legato (Later → Earlier)**.
 
-## What it refuses
+**Make Legato (Later → Earlier)** is also an action, so you can run it from the Commander or assign a shortcut to it in **Settings > Shortcuts**, where it is listed under General. It doesn't have a shortcut by default.
 
-Nothing is changed, and the reason is shown in Bitwig's notification (for example "Make Legato (Later → Earlier): select two or more notes") and written to the session log, when the selection has fewer than two notes, notes from different clips, two notes starting together, a note lying inside another, or three notes overlapping at once, or when the notes all already meet.
+## Things to note
 
-Action ID: `bml_mpe_overlap_make_legato_later_to_earlier` (it keeps the ID it had in Piano Roll: Overlapping Note Operations, so shortcuts assigned to it still work).
+* Each use is one Undo step.
+* Two notes that already meet are left as they are.
+* Pitch expression stays at the same times. It doesn't move with the start of the note.
+* Notes that aren't selected are left alone. If a note of the same pitch sits in the gap, it stays there and the moved note overlaps it.
+* It works on a single line of notes, not on chords. Nothing is changed, and a notification tells you why, if:
+  * fewer than two notes are selected, or more than 1,024
+  * something other than notes is selected
+  * the notes are in different clips
+  * two of the notes start together, one lies inside another, or three overlap at once
+  * all of the notes already meet.
+* From a shortcut, the Commander or the toolbar's drop-down menu, the notes must be selected in only one note editor. If several open editors have notes selected, right-click the notes instead.

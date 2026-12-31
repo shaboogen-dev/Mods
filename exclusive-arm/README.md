@@ -16,7 +16,7 @@ This mod comes off the back of a request from *Lokan* to create "exclusive solo 
 
 ## How do you use it?
 
-* To turn it on, go to **Settings > Mods > Arm > Exclusive Arm**. This is on by default when the mod is installed.
+* To turn it on, go to **Settings > Patchbay > Arm > Exclusive Arm**. This is on by default when the mod is installed.
 * While **Exclusive Arm** is off, arming tracks works exactly as it did before with one exception:
   * **Shift-Click** an arm button to exclusively arm that track.
 * While **Exclusive Arm** is on:

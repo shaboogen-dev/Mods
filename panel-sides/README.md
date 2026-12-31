@@ -1,63 +1,74 @@
 # Panel: Streamlined Views
 
-For Bitwig 6.1.4 (Windows x64). Needs:
-- **Framework: Panels** 0.2.0 or later: the view stack, its buttons and actions.
-- **Framework: Settings** 1.0.0 or later: the setting.
-- **Framework: Actions and Menus** 0.8.0 or later: the actions.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: panel-sides
+>
+> **Prerequisites**: **Framework: Interface** 0.3.0-dev.9 or later, **Framework: Settings** 1.0.0 or later, and **Framework: Actions and Menus** 0.9.0-dev.4 or later.
 
-**Views instead of modes** (Single Large Monitor display profile): the main area is one stack of views, top to bottom: **Tracks** (the arranger), **Detail Editor** (piano roll and the other clip editors) and **Mixer** (the big mixer). The **device panel** sits below them, or below the whole window width. The small mixer is gone.
+## What does this do?
 
-Goes well with **Panel: Choose Sides** (the Inspector and the Browser panel on either side), **Panel: Separate Browser Panels** (the browser side's panels as columns), **Panel: Scale Each Panel** (a scale for each view and panel) and **Detail Editor: Open Maximised**.
+Bitwig splits its window into three modes, ARRANGE, MIX and EDIT, each with its own set of panels.
 
-**Use it with Panel: Mix Map.** Mix Map then becomes a fourth view of the stack: shown alone, or split with Tracks, Detail Editor or Mixer. Other mods' panels made for Framework: Panels join the stack the same way.
+**Panel: Streamlined Views** replaces them with one stack of views, from top to bottom: **Tracks** (the Arranger), **Detail Editor** and **Mixer**. Show one on its own, or any of them together. The Device Panel sits below them, with a button that always shows or hides it in one click.
 
-Its one setting, **Device panel across the full width**, is in **Settings > Mods > Streamlined Views**, and applies at once.
+It also has two options that work with or without the stack: the Device Panel can go across the full width of the window, and the Browser, Project, Studio I/O and Mappings panels can each have a column of their own instead of sharing one as tabs.
 
-## Views
+## How do you use it?
 
-The ARRANGE / MIX / EDIT chooser in the bottom bar is replaced by the views' buttons: Tracks, Detail Editor and Mixer with Bitwig's own icons, then the buttons of other mods' views, such as Mix Map.
+### The views
 
-- **Click** a view's button: that view alone.
-- **Cmd-click** (macOS) or **Ctrl-click** (Windows, Linux): add the view to the split, or remove it. The views keep their order, Tracks above Detail Editor above Mixer, then the other mods' views. The last view shown can't be removed.
-- **Right-click** a view's button: **Equalise View Sizes**, which gives every shown view the same height (and, with Panel: Scale Each Panel, the view's scale).
-- The **device panel** button beside them shows or hides the device panel at the bottom in one click, whatever views are shown and wherever the focus is. It keeps its height. With Panel: Scale Each Panel, right-click it for its scale.
+The view stack is for the **Single Large Monitor** display profile. Its buttons take the place of ARRANGE, MIX and EDIT in the bottom bar.
 
-A button is lit while its view is shown, and its tooltip says what a click does. Views show and hide at once, without Bitwig's sliding animation, and a view shown alone fills the whole area above the device panel. Each view's size and visibility are saved with the project, as Bitwig's own panels are. A view keeps them when another mod's view is added to the stack or taken away.
+* **Click** a view's button to show that view alone.
+* **Ctrl-click** (Cmd-click on Mac) to add the view to the split, or remove it. The last view shown can't be removed.
+* **Right-click** for **Equalise View Sizes**, which gives every shown view the same height, and for the view's scale.
+* **Click the Device Panel button**, beside the views' buttons, to show or hide the Device Panel. Right-click it for its scale.
+
+Other mods can add views to the stack. **Panel: Mix Map** is one: it goes below the Mixer.
+
+### Options
+
+These are in **Settings > Patchbay > Streamlined Views**:
+
+* **Full width device panel** (off by default): puts the Device Panel under the whole window, below the Inspector and the Browser panel as well as the views. It applies at once. With **View mode type** at **Original** it applies when Bitwig restarts, and the option says so.
+* **Browser panel type (needs restart)**: **Original** (the default) keeps Bitwig's tabs. **Stacked** gives the Browser, Project, Studio I/O and Mappings panels a full-height column each, with its own width. The Browser is at the window's edge. Click a panel's button to show it alone, and again to hide it. Ctrl-click (Cmd-click on Mac) adds it to the others or removes it.
+* **View mode type (needs restart)**: **Streamlined** (the default) is the view stack. **Original** keeps Bitwig's ARRANGE, MIX and EDIT, and the other two options still work.
 
 ### Shortcuts
 
-Listed under Bitwig's **Panel Management** category in Settings > Shortcuts and the Commander. None has a key until you give it one.
+These actions are in the **Panel Management** category of **Settings > Shortcuts** and in the Commander. None has a key by default.
 
-| Action | Does |
+| Action | What it does |
 |---|---|
-| Show Tracks / Detail Editor / Mixer | as a click on the view's button: that view alone |
-| Add or Remove Tracks / Detail Editor / Mixer in the Split | as Cmd/Ctrl-click on the view's button |
-| Equalise View Sizes | the same height for every shown view |
-| Show or Hide Device Panel | as a click on the device panel button: one press shows it, one press hides it |
+| *Show Tracks*, *Show Detail Editor*, *Show Mixer* | Shows that view alone |
+| *Add or Remove Tracks in the Split*, and the same for Detail Editor and Mixer | Adds the view to the split, or removes it |
+| *Equalise View Sizes* | Gives every shown view the same height |
+| *Show or Hide Device Panel* | The same as clicking the Device Panel button |
+| *Show Browser Panel*, *Show Project Panel*, *Show Studio Monitoring Panel*, *Show Mappings Panel* | Only with **Browser panel type** at **Stacked**: shows that panel alone |
+| *Add or Remove Browser Panel in the Split*, and the same for the other three | Only with **Stacked**: shows or hides that panel beside the others |
 
-Every other mod's view gets its own Show and Add or Remove actions too. All of these except Show or Hide Device Panel come from Framework: Panels.
+Each view another mod adds has its own *Show* and *Add or Remove* actions.
 
-"Show Tracks / Detail Editor / Mixer" chooses the view's mode, so it is the same as Switch to Mode 1 / 3 / 2 below.
+Some of Bitwig's own actions work differently with the view stack:
 
-Bitwig's own panel shortcuts under this layout:
-
-| Bitwig action | Under this layout |
+| Bitwig's action | What it does |
 |---|---|
-| Toggle maximized editing mode | Detail Editor alone on the first press, the previous Tracks or Mixer mode on the next. A project opened directly in Edit returns to Tracks. |
-| Switch to Mode 1 / 2 / 3 | Tracks alone / Mixer alone / Detail Editor alone |
-| Select Next Mode, Select Previous Mode | goes through Tracks, Mixer and Detail Editor alone |
-| Toggle Device Panel, Focus/toggle Device Panel | better unbound: use Show or Hide Device Panel. Focus/toggle only focuses the device panel on the first press when it isn't focused; Toggle reaches the mixer's own device section while the Mixer is shown |
-| Toggle Inspector Panel, Toggle Browser Panel (and the Browser panel's tabs) | unchanged |
-| Toggle Arranger Timeline Panel, Toggle Clip Editor Panel, Toggle Mixer Panel (and their Focus/toggle versions) | still show or hide that view, but can hide the last one and leave the area empty: use the actions above instead |
+| *Switch to Mode 1*, *2* and *3* | Shows Tracks, Mixer or Detail Editor alone |
+| *Select Next Mode*, *Select Previous Mode* | Goes through Tracks, Mixer and Detail Editor |
+| *Toggle maximized editing mode* | Shows the Detail Editor alone. Use it again to go back to the views you had before |
 
-Bitwig's three modes still exist behind the scenes, as presets: **ARRANGE** shows Tracks alone, **MIX** the Mixer alone, **EDIT** the Detail Editor alone; the device panel is left as it is. Other mods' views have no mode, so the modes hide them. So "Switch to Mode 1-3", controller scripts that ask for a mode, and projects saved in a mode all give that view.
-- Show Detail Editor and Switch to Mode 3 select EDIT every time. Next and previous mode go through all three.
-- A project that opens with no view shown (for example one saved with only a view whose mod is now off) gets its mode's view.
+## Things to note
 
-The other display profiles keep Bitwig's modes. There, other mods' views appear as tabs of each mode's lower panel (see Framework: Panels).
-
-### Device panel across the full width
-
-The setting **Device panel across the full width** (Settings > Mods > Streamlined Views) puts the device panel under the whole window: under the Inspector, the views and the Browser panel, above the on-screen keyboard. Off (the default), it sits under the views, between the Inspector and the Browser panel.
-
-The device panel button and Show or Hide Device Panel work the same either way, and there is still one device panel button. The device panel's height, and every other size and view, stay as they were when the setting is switched. Expanded device views dock into Tracks either way.
+* Display profiles other than Single Large Monitor keep Bitwig's modes. Views from other mods are tabs of the lower panel there.
+* Use *Show or Hide Device Panel* instead of Bitwig's *Toggle Device Panel* and *Focus/toggle Device Panel*. Bitwig's versions may only focus the panel on the first press, or act on the Mixer's own device section.
+* Bitwig's *Toggle Arranger Timeline Panel*, *Toggle Clip Editor Panel* and *Toggle Mixer Panel* can hide the last view and leave the area empty. The actions above can't.
+* Bitwig's modes still exist behind the views, so controller scripts and projects that ask for a mode get the view that matches it. The Device Panel stays as it was.
+* Each view's size, and whether it's shown, are saved with the project, as Bitwig's own panels are.
+* Stacked browser panels apply to the first window of a display profile. Single Small Monitor and Tablet keep the tabs, as the Inspector shares them there.
+* With **View mode type** at **Original**, *Show Tracks*, *Show Detail Editor* and *Show Mixer* are still listed, but there is no stack for them to act on.
+* To put the Inspector or the Browser panel on the other side, or to change a panel's scale, use **Framework: Interface**'s options in **Settings > Appearance**.
+* This works with **Detail Editor: Open Maximised**, which opens clips with the Detail Editor shown alone.
+* A project saved with this mod opens in Bitwig without mods, in Bitwig's own layout.

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "panel_items": {
+    "piano-roll": "patchbay.mods.nitro_panel_items.PianoRoll$Factory",
+    "scope": "patchbay.mods.nitro_panel_items.Scope$Factory",
+    "eq-3-band": "patchbay.mods.nitro_panel_items.EqView$Factory",
+    "waveform": "patchbay.mods.nitro_panel_items.WaveformView$Factory"
+  },
+  "custom_views": [
+    {
+      "kind": "eq-3-band",
+      "label": "EQ: 3 bands",
+      "width": 220,
+      "height": 110,
+      "roles": [
+        { "name": "Low gain", "hint": "continuous", "unit": "dB", "min": -24, "max": 24, "scale": "linear" },
+        { "name": "Mid gain", "hint": "continuous", "unit": "dB", "min": -24, "max": 24, "scale": "linear" },
+        { "name": "High gain", "hint": "continuous", "unit": "dB", "min": -24, "max": 24, "scale": "linear" },
+        { "name": "Split 1", "hint": "continuous", "unit": "Hz", "min": 20, "max": 20000, "scale": "log" },
+        { "name": "Split 2", "hint": "continuous", "unit": "Hz", "min": 20, "max": 20000, "scale": "log" }
+      ]
+    }
+  ]
+}

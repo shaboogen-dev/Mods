@@ -16,4 +16,4 @@ There are many occasions where opening a clip to edit it results in the Detail E
 
 ## How do you use it?
 
-Just enable it and it works.
+Just enable it and it works, as long as Bitwig's **Settings > Behavior > Defaults > Automatically open new clips in Detail Editor Panel** is on.

@@ -1,28 +1,30 @@
 # Arranger: Compact Expanded Groups
 
-While a group track is expanded (its tracks are shown), its own lane in the Arranger is compact and the summary of its tracks' clips is drawn faded. A collapsed group keeps its lane height and Bitwig's own summary.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: compact-expanded-groups
+>
+> **Prerequisites**: **Framework: Settings** 0.3.0-dev.7 or later.
 
-- Mod ID: `compact-expanded-groups`
-- Built against Bitwig 6.1.4, Windows x64.
-- Needs Framework: Settings.
+## What does this do?
 
-The track headers on the right and the default track height, once part of this mod, are now the mods Arranger: Track Headers on the Right and Arranger: Default Track Height.
+When you expand a group track in the Arranger, the group's own lane takes up as much space as it did when it was collapsed, and it still draws a summary of the clips you can already see below it.
 
-## Settings
+**Arranger: Compact Expanded Groups** makes the group's own lane compact while the group is expanded, and fades the summary of its clips. Collapse the group and its lane height and summary go back to normal.
 
-All in **Settings > Mods > Compact Expanded Groups**.
+## How do you use it?
 
-| Setting | Does | Default |
-|---|---|---|
-| **Compact height** | the lane height of an expanded group, 14–64 px | 21 |
-| **Summary opacity** | how strongly an expanded group's clip summary is drawn, 0–100 % | 15 |
+Expand a group track. There is nothing to switch on.
 
-## Group tracks
+The options are in **Settings > Patchbay > Compact Expanded Groups**, and changes apply at once:
 
-Each group, nested ones included, follows its own expanded state. Changes apply at once. The group's saved lane height isn't changed by these settings: collapsing the group brings it back. While an expanded group is at the compact height its lane can't be resized; a collapsed group, or one shown at full height (below), is resized as usual.
+* **Compact height**: the lane height of an expanded group, from 14 to 64. The default is 21.
+* **Summary opacity**: how strongly the clip summary of an expanded group is drawn, from 0 to 100 percent. The default is 15. At 0 the summary isn't drawn at all, and at 100 it looks as it does in Bitwig.
 
-## Full height button
+## Things to note
 
-An expanded group has a small chevron next to its folder button. Click it to show that group at its full track height (the chevron points down), and again to go back to the compact height (it points right). The choice is per group and lasts until the project is closed: nothing is saved in the project or in the settings. A collapsed group has no chevron.
-
-The button is based on Bitwig Superpowers by kalifrn.
+* Each group follows its own expanded state, including groups inside other groups.
+* You can't resize the lane of an expanded group. Collapse the group to resize it as usual.
+* The group's own height isn't changed, so the project opens in Bitwig without this mod with every group at its usual height.

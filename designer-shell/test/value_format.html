@@ -1,0 +1,134 @@
+<!doctype html>
+<!--
+  Value text (r18, display only): the plug-in's text with a prefix and suffix ({"text": "plugin", "suffix": " Hz"}:
+  Kotelnikov's "29" shows "29 Hz", spaces kept); a range with a curve (linear, log, exp, pow) or points, picked from
+  the same curve picker as Values; one click to use the detected range ("25…500 Hz · log"); the checks on the new keys;
+  and Values' own curve picker unchanged. Drives the real builder in a frame with its own fixture; the builder's saved
+  state is put back afterwards.
+
+  Laid out and opened as outline_drag.html (designer-shell/{builder,test} beside plugin-panels-framework/builder and editor-server-framework/core,
+  served over http; ?builder=<url> for another copy). Result: the page title, VALUE_FORMAT_TEST_PASS or
+  VALUE_FORMAT_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Value format test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 350));
+
+  // Ratio: the plug-in shows a bare number (Kotelnikov's "29"); Freq: 25 Hz to 500 Hz, log (at 0.5 it reads 111.8 Hz)
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" },
+    parameters: [
+      { index: 1, id: "PID1", name: "Ratio", value: 0.3, text: "29", steps: 0, step_names: [], min_text: "1", max_text: "100" },
+      { index: 2, id: "PID2", name: "Freq", value: 0.5, text: "111.8 Hz", steps: 0, step_names: [], min_text: "25 Hz", max_text: "500 Hz" },
+    ] };
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Value format fixture", padding: 0, title: false,
+    toolbar: { pages: false, sidechain: false, outputs: false, position: "right", order: ["spacer", "container"] },
+    columns: [{ items: [{ canvas: [
+      { knob: "Ratio", size: 34, width: 54, x: 4, y: 5 },
+      { knob: "Freq", size: 34, width: 54, x: 70, y: 5 },
+    ], width: 200, height: 100 }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const load = async (f) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "value-format-fixture.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+  };
+
+  try {
+    await load(file);
+    let W = frame.contentWindow, D = W.document;
+    const items = () => JSON.parse(W.localStorage.getItem(KEY)).file.columns[0].items[0].canvas;
+    const vfOf = (n) => items().find((x) => x.knob === n).value_format;
+    const problems = () => [...D.querySelectorAll("#problems li")].map((l) => l.innerText.replace(/\s+/g, " "));
+    const node = (i) => [...D.querySelectorAll(".pv-placed")].find((n) => n.dataset.path === JSON.stringify(["columns", 0, "items", 0, "canvas", i]));
+    const shown = (i) => node(i).innerText.trim().split("\n").pop().trim(); // a knob cell's last line: its value text
+    const select = async (i) => { node(i).dispatchEvent(new W.PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 })); node(i).dispatchEvent(new W.PointerEvent("pointerup", { bubbles: true, button: 0 })); await wait(); };
+    const field = (re) => [...D.querySelectorAll("#inspector .field")].find((x) => { const l = x.querySelector("label"); return re.test((l ? l.innerText : x.innerText).trim()); });
+    const choose = async (re, value) => { const s = field(re).querySelector("select"); s.value = value; s.dispatchEvent(new W.Event("change", { bubbles: true })); await wait(); };
+    const type = async (re, text) => { const i = field(re).querySelector("input"); i.focus(); i.value = text; i.dispatchEvent(new W.Event("input", { bubbles: true })); i.blur(); await wait(); };
+    const button = (re) => [...D.querySelectorAll("#inspector button")].find((b) => re.test(b.textContent));
+
+    // 1. the plug-in's text + a suffix
+    await select(0);
+    await choose(/^value format/, "affix");
+    check(JSON.stringify(vfOf("Ratio")) === '{"text":"plugin"}', "the plug-in's text + prefix/suffix writes {\"text\": \"plugin\"}", JSON.stringify(vfOf("Ratio")));
+    await type(/^suffix/, " Hz");
+    check(vfOf("Ratio").suffix === " Hz" && shown(0) === "29 Hz", "suffix \" Hz\": the space is kept, \"29\" shows \"29 Hz\"", `${JSON.stringify(vfOf("Ratio"))} shows "${shown(0)}"`);
+    await type(/^prefix/, "x");
+    check(shown(0) === "x29 Hz" && Object.keys(vfOf("Ratio")).join() === "text,prefix,suffix", "a prefix goes before it, keys in order", `${JSON.stringify(vfOf("Ratio"))} shows "${shown(0)}"`);
+    check(!problems().some((t) => /value_format/.test(t)), "no problems for it", problems().join(" | "));
+
+    // 2. a range: the detected range in one click, the curve picker, points
+    await select(1);
+    await choose(/^value format/, "range");
+    const use = button(/^Use the detected range/);
+    check(use && /25…500 Hz · log/.test(use.textContent), "the detected range is offered: 25…500 Hz · log", use ? use.textContent : "no button");
+    use.click(); await wait();
+    let vf = vfOf("Freq");
+    check(JSON.stringify(vf.range) === "[25,500]" && vf.curve === "log" && vf.unit === "Hz", "one click sets the range, the curve and the unit", JSON.stringify(vf));
+    check(shown(1) === "112 Hz", "the preview follows the log curve (0.5 -> 112 Hz)", shown(1));
+    await choose(/^curve/, "pow");
+    vf = vfOf("Freq");
+    check(vf.curve && vf.curve.pow === 2 && shown(1) === "144 Hz", "pow 2 (0.5 -> 25 + 475 × 0.25 = 144 Hz)", `${JSON.stringify(vf)} shows "${shown(1)}"`);
+    await choose(/^curve/, "points");
+    vf = vfOf("Freq");
+    check(JSON.stringify(vf.points) === "[[25,0],[500,1]]" && !("range" in vf) && !("curve" in vf), "points: the range becomes its two ends as points", JSON.stringify(vf));
+    check(shown(1) === "263 Hz", "the preview interpolates the points (0.5 -> 262.5)", shown(1));
+    await choose(/^curve/, "linear");
+    vf = vfOf("Freq");
+    check(JSON.stringify(vf.range) === "[25,500]" && vf.curve === "linear" && !("points" in vf), "a curve again: the points' ends become the range", JSON.stringify(vf));
+
+    // 3. Values' own curve picker is as it was
+    await choose(/^values/, "range");
+    const curves = [...D.querySelectorAll("#inspector .field")].filter((x) => { const l = x.querySelector("label"); return /^curve/.test((l ? l.innerText : x.innerText).trim()); });
+    const vc = curves[curves.length - 1].querySelector("select"); // Values' (after the value text's)
+    vc.value = "log"; vc.dispatchEvent(new W.Event("change", { bubbles: true })); await wait();
+    const values = items().find((x) => x.knob === "Freq").values;
+    check(values && values.curve === "log", "Values' curve picker still sets its curve", JSON.stringify(values));
+
+    // 4. checks
+    const bad = JSON.parse(JSON.stringify(file));
+    bad.columns[0].items[0].canvas[0].value_format = { range: [0, 100], suffix: " Hz" };
+    bad.columns[0].items[0].canvas[1].value_format = { text: "plugin", curve: "log" };
+    bad.columns[0].items[0].canvas.push({ value: "Ratio", x: 140, y: 5, value_format: { map: [[0, "Min"], [1, "Max"]], curve: "log" } },
+      { value: "Freq", x: 140, y: 40, value_format: { text: "words" } }, { value: "Freq", x: 140, y: 70, value_format: { range: [0, 100], curve: "log" } },
+      { value: "Ratio", x: 4, y: 70, value_format: { curve: "log" } }, { value: "Ratio", x: 70, y: 70, value_format: { range: [1, 9], points: [[1, 0], [9, 1]] } });
+    await load(bad); W = frame.contentWindow; D = W.document;
+    const p = problems().join(" | ");
+    check(/suffix goes with "text": "plugin"/.test(p), "a suffix on a range is an error", p);
+    check(/the plug-in's text takes only prefix and suffix, not curve/.test(p), "a curve on the plug-in's text is an error", p);
+    check(/curve is for a range, not a map/.test(p), "a curve on a map is an error", p);
+    check(/text must be "plugin"/.test(p), "text other than \"plugin\" is an error", p);
+    check(/range: a log curve needs both ends above 0/.test(p), "a log range from 0 is an error", p);
+    // as Layouts.format() reads them: a curve needs a range; a range beside points is read but not used
+    check(/ERROR a curve needs a range/.test(p), "a curve without a range is an error", p);
+    check(/WARNING range is ignored when points are given/.test(p), "a range beside points: a warning that it's ignored", p);
+  } catch (e) {
+    check(false, "the test ran", e.message + " " + (e.stack || "").split("\n")[1]);
+  } finally {
+    frame.remove();
+    if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  }
+  const result = failed ? "VALUE_FORMAT_TEST_FAIL" : "VALUE_FORMAT_TEST_PASS";
+  document.title = result;
+  out.textContent = lines.join("\n") + "\n\n" + result;
+})();
+</script>
+</body>
+</html>

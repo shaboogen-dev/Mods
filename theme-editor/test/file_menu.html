@@ -1,0 +1,113 @@
+<!doctype html>
+<!--
+  Offline test of Designer: Themes' File menu, in a served page with Bitwig's routes mocked: the entries, which are off
+  and when, Open, New, Save, Save as, Revert, Undo and Redo, and the theme chooser beside the logo. Serve the
+  editor at <32 hex digits>/theme-editor/ with editor-server-framework beside it, and open this page with
+  ?editor=<that path>; its title ends FILE_MENU_TEST_PASS or FILE_MENU_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head><meta charset="utf-8"><title>Designer: Themes, File menu</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 800px; border: 1px solid #444; }</style></head>
+<body><pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${detail ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 300));
+  const done = () => { document.title = "FILE_MENU_TEST_" + (failed ? "FAIL" : "PASS"); out.textContent = lines.join("\n") + "\n" + document.title; };
+
+  // Bitwig, as the mod answers: two themes with colours, one without, B read-only
+  const files = { A: "Grey 1: #111111\n", B: "Grey 1: #222222\n" }, info = { active: "A", folders: ["C:/themes"], interface_options: "theme", entry_points: {}, themes: [{ name: "A", bte: true }, { name: "B", bte: true }, { name: "Font only", bte: "", overlays: "", fonts: "true" }] };
+  const asked = [];
+  const reply = (j) => new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+  const mock = async (url, o) => {
+    const u = String(url), body = o && o.body ? JSON.parse(o.body) : {};
+    const m = /api\/([a-z-]+)(?:\?name=(.*))?/.exec(u);
+    if (!m) return new Response("", { status: 404 });
+    if (m[1] !== "heartbeat") asked.push([m[1], body]);
+    if (m[1] === "state") return reply(info);
+    if (m[1] === "colours") return reply({ colours: { "Grey 1": "#000000" } });
+    if (m[1] === "theme") { const n = decodeURIComponent(m[2]); return reply({ name: n, bte: files[n], interface: "", contrast: "", bte_path: n + ".bte", lone: false, writable: n !== "B" }); }
+    if (m[1] === "choose") { info.active = body.name; return reply({ ok: true }); }
+    if (m[1] === "create") { files[body.name] = body.bte; info.themes.push({ name: body.name, bte: true }); info.active = body.name; return reply({ folder: "C:/themes/" + body.name, chosen: true }); }
+    if (m[1] === "save") { files[body.name] = body.bte; return reply({ applied: true }); }
+    return reply({ ok: true });
+  };
+  const frame = document.createElement("iframe"), says = [];
+  let answer = true;
+  document.body.append(frame);
+  frame.src = new URLSearchParams(location.search).get("editor") || "../editor/index.html";
+  // the page's own window, as soon as it is there: before its scripts ask for anything
+  const first = frame.contentWindow, hook = setInterval(() => { const w = frame.contentWindow; try { if (w.location.href !== "about:blank" && w.fetch !== mock) { w.fetch = mock; } } catch (e) { } }, 1);
+  await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+  clearInterval(hook);
+  await wait(2000);
+  const W = frame.contentWindow, D = W.document;
+  // each question answered as it opens: its action, or Cancel when answer is false
+  new W.MutationObserver(() => { const d = D.querySelector("dialog.ed-ask[open]"); if (d && !d.said) { d.said = true; says.push(d.querySelector("p").textContent); d.querySelectorAll(".buttons button")[answer ? 0 : 1].click(); } }).observe(D.body, { childList: true });
+  try {
+    const file = () => D.getElementById("m-file"), pop = () => D.querySelector(".picker");
+    const rows = () => [...(pop() ? pop().querySelectorAll(".picker-row") : [])].map((r) => ({ text: r.querySelector(".pt").textContent, hint: (r.querySelector(".ph") || {}).textContent || "", off: r.classList.contains("off"), tick: (r.querySelector(".pk") || {}).textContent || "", row: r }));
+    const open = async () => { if (pop()) D.body.dispatchEvent(new W.MouseEvent("mousedown", { bubbles: true })); if (!pop()) file().click(); await wait(100); return rows(); };
+    const pick = async (text) => { const r = (pop() ? rows() : await open()).find((x) => x.text === text); if (!r) throw new Error("no entry " + text); r.row.dispatchEvent(new W.MouseEvent("mousedown", { bubbles: true, cancelable: true })); await wait(400); };
+    const saved = () => D.getElementById("saved").textContent, name = () => D.querySelector("#doc-name .doc-text").textContent;
+    const off = (r) => r.filter((x) => x.off).map((x) => x.text).join();
+    const edit = async (hex) => { const row = [...D.querySelectorAll("#outline .on-row")].find((r) => /Grey 1/.test(r.textContent)); if (!row.classList.contains("sel")) row.click(); await wait(200);
+      const i = [...D.querySelectorAll("#inspector input[type=text], #inspector input:not([type])")][0]; i.value = hex; i.dispatchEvent(new W.Event("input", { bubbles: true })); i.dispatchEvent(new W.Event("change", { bubbles: true })); i.blur(); await wait(300); };
+
+    let r = await open();
+    check(r.map((x) => x.text).join() === "New…,Open,Save,Save as…,Revert,Undo,Redo,Help", "File holds New, Open, Save, Save as, Revert, Undo, Redo, Help", r.map((x) => x.text).join());
+    check(r.filter((x) => x.hint).map((x) => x.text + " " + x.hint).join() === "Save Ctrl+S,Undo Ctrl+Z,Redo Ctrl+Y", "the keys beside them", r.filter((x) => x.hint).map((x) => x.hint).join());
+    check(off(r) === "Revert,Undo,Redo", "nothing changed yet: Revert, Undo and Redo are off", off(r));
+    D.getElementById("doc-name").click(); await wait(100);
+    r = rows();
+    check(r.map((x) => (x.tick ? "✓" : "") + x.text + (x.hint ? " (" + x.hint + ")" : "") + (x.off ? " off" : "")).join() === "Original (Bitwig's own look),✓A (Bitwig's theme),B,Font only (fonts)", "the name beside the logo is the chooser: Original and the themes, the open one ticked, then the sets", r.map((x) => x.text + x.hint).join());
+
+    await open(); // the chooser closed
+    await pick("Open");
+    r = rows();
+    check(r.map((x) => (x.tick ? "✓" : "") + x.text).join() === "✓A,B,Font only", "Open lists the same themes and sets, the open one ticked", r.map((x) => x.tick + x.text).join());
+    await pick("B");
+    check(name() === "B" && info.active === "B", "picking one opens it and makes it Bitwig's theme", info.active);
+    r = await open();
+    check(/^Save,/.test(off(r)) && !/Save as/.test(off(r)), "a theme whose files can't be written: Save is off, Save as isn't", off(r));
+    await pick("Open"); await pick("A");
+
+    await edit("#123456");
+    check(/Not saved/.test(saved()), "a colour changed: Not saved", saved());
+    r = await open();
+    check(off(r) === "Redo", "changed: Revert and Undo are on", off(r));
+    await pick("Undo");
+    check(!/Not saved/.test(saved()), "Undo takes it back");
+    await pick("Redo");
+    check(/Not saved/.test(saved()), "Redo does it again");
+    // Ctrl+Z and Ctrl+Y with the hex field focused: typing goes in through the browser's own editing, keys to what has the focus
+    { const ed = W.EditorCore.current, hex = () => D.querySelector("#inspector input[type=text]");
+      const press = async (k, more) => { const e = new W.KeyboardEvent("keydown", Object.assign({ key: k, ctrlKey: true, bubbles: true, cancelable: true }, more)); D.activeElement.dispatchEvent(e); if (!e.defaultPrevented) D.execCommand(k === "z" ? "undo" : "redo"); await wait(100); };
+      const was = hex().value; hex().focus(); hex().select(); D.execCommand("insertText", false, "#00ff00"); await wait(100);
+      check(/#00ff00/i.test(ed.target.doc().bte || JSON.stringify(ed.target.doc())), "a hex typed: taken");
+      await press("z"); check(hex().value === was && D.activeElement === hex(), "Ctrl+Z in its field: the colour goes back, and the focus stays", hex().value + ", not " + was);
+      await press("y"); check(/#00ff00/i.test(hex().value) && D.activeElement === hex(), "Ctrl+Y: again", hex().value);
+      hex().select(); D.execCommand("insertText", false, "#12"); await press("z"); check(/#00ff00/i.test(hex().value) || hex().value === was, "a colour half typed: Ctrl+Z takes it back", hex().value); }
+    says.length = 0; await pick("Revert");
+    check(says.length === 1 && !/Not saved/.test(saved()), "Revert asks, then goes back to the saved theme", says.join());
+    await edit("#123456"); await pick("Save");
+    check(/#123456/i.test(files.A) && !/Not saved/.test(saved()), "Save writes the theme", files.A);
+
+    await edit("#654321"); await pick("Save as…");
+    check(D.getElementById("new-dialog").open && D.getElementById("new-title").textContent === "Save as", "Save as asks for a name");
+    D.getElementById("new-name").value = "C"; D.getElementById("new-ok").click(); await wait(500);
+    check(/#654321/i.test(files.C || "") && /#123456/i.test(files.A) && name() === "C", "it holds the edits; the old theme keeps what it had", files.C);
+
+    await edit("#abcdef"); await pick("New…");
+    check(D.getElementById("new-dialog").open && D.getElementById("new-title").textContent === "New theme", "New asks for a name, with a theme open too");
+    D.getElementById("new-name").value = "N"; says.length = 0; answer = false; asked.length = 0; D.getElementById("new-ok").click(); await wait(400);
+    check(says.length === 1 && !asked.some((a) => a[0] === "create") && name() === "C" && /Not saved/.test(saved()), "unsaved changes: Create asks first; No makes nothing and keeps them", says.join());
+    answer = true; D.getElementById("new-ok").click(); await wait(500);
+    check(files.N === "" && name() === "N" && info.active === "N", "Yes makes it from Bitwig's own look and opens it", JSON.stringify(files.N));
+  } catch (e) { check(false, "the test ran", String(e && e.stack || e)); }
+  done();
+})();
+</script></body></html>

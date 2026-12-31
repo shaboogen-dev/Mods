@@ -1,32 +1,37 @@
 # Arranger: Default Track Height
 
-Sets the height a new track or group track starts at in the Arranger, and adds an action that sets every track to that height.
+> **Built against**: Bitwig 6.1.4 (Windows x64)
+>
+> **Will map to**: All Bitwig versions Patchbay supports on Windows, Mac and Linux
+>
+> **Mod ID**: default-track-height
+>
+> **Prerequisites**: **Framework: Settings** 0.3.0-dev.7 or later, and **Framework: Actions and Menus** 0.6.0-dev.2 or later.
 
-- Mod ID: `default-track-height`
-- Built against Bitwig 6.1.4, Windows x64.
-- Needs Framework: Settings and Framework: Actions and Menus.
+## What does this do?
 
-## Setting
+**Arranger: Default Track Height** sets the height that new tracks and group tracks start at in the Arranger. It also adds an action that sets every track in the project to that height.
 
-In **Settings > Mods > Default Track Height**: **Height**, 21–600, default 43 (Bitwig's own start height).
+## How do you use it?
 
-A track or group track created from nothing starts at this height. It is the track's ordinary lane height: it can be dragged as usual and is saved with the project, so Bitwig without this mod opens the project with the same sizes. A change applies to the next new track; existing tracks keep their height.
+* Set the height in **Settings > Patchbay > Default Track Height > Height**, from 21 to 600. The default is 43, which is the height Bitwig uses. It applies to the next track you create, and existing tracks keep their height.
+* To change the tracks you already have, run **Set All Tracks to Default Height** from the Commander, or give it a shortcut in **Settings > Shortcuts**. It changes every instrument, audio, hybrid, effect and group track in the project, whatever is selected. Tracks inside folded groups are included.
 
-| How the track comes about | Height |
+Which height a track starts at depends on how you create it:
+
+| How the track is created | Height |
 |---|---|
-| New instrument, audio or hybrid track; new effect track | the setting |
-| A device dragged into empty space in the track list, or anything else that makes a new track of a type for it | the setting |
-| Duplicate, copy and paste | the source's |
-| Track preset, template, opening a project | what was saved |
-| New group track, or grouping the selected tracks | the setting |
-| Master track | Bitwig's own |
+| A new instrument, audio, hybrid, effect or group track | The setting |
+| Grouping the selected tracks | The setting |
+| Dragging a device into empty space in the track list | The setting |
+| Duplicating, or copying and pasting | The same as the original |
+| A track preset, a template or an opened project | The saved height |
 
-## Set All Tracks to Default Height
+## Things to note
 
-An action for **Settings > Shortcuts** and the Commander, with no key of its own. It sets every instrument, audio, hybrid, effect and group track in the project to the setting's height, nested tracks and tracks in folded groups included, whatever is selected. The master track keeps its height. The change saves with the project like any other track height. In an empty project, or when every track is at that height already, it does nothing.
-
-**It can't be undone.** Like resizing a track by dragging, it doesn't enter Bitwig's Undo history, so Undo won't bring back the previous heights.
-
-## Display profiles
-
-Bitwig keeps a project's track heights per display profile. The setting and the action write the profile in use; the project's other profiles keep their heights, and a new track starts at Bitwig's height in them.
+* **Set All Tracks to Default Height can't be undone.** Like resizing a track by dragging, it isn't part of Bitwig's Undo history.
+* *Set All Tracks to Default Height* does not set a shortcut key by default. You will need to set this yourself.
+* The master track always keeps its own height.
+* Bitwig keeps separate track heights for each display profile. The setting and the action only change the profile you are using.
+* With **Arranger: Compact Expanded Groups**, an expanded group stays at its compact height. The default height shows when you collapse it.
+* It is the track's ordinary height, so you can still drag it, and it is saved with the project. The project opens in Bitwig without this mod with the same heights.

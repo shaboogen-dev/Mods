@@ -4,7 +4,7 @@
     "id": "panel-sides",
     "name": "Panel: Streamlined Views",
     "area": "Panel",
-    "version": "0.5.0-dev.1",
+    "version": "1.0.0",
     "author": "shaboogen",
     "description": "Replaces ARRANGE, MIX and EDIT with one stack of views, Tracks, Detail Editor and Mixer, shown alone or split, with the device panel below",
     "documentation": "readme"
@@ -15,15 +15,19 @@
     "architecture": "x64"
   },
   "requires": [
-    { "id": "panel-management-framework", "min_version": "0.2.0-dev.1" },
+    { "id": "panel-management-framework", "min_version": "0.3.0-dev.9" },
     { "id": "preferences-composition-framework", "min_version": "1.0.0" },
-    { "id": "action-menu-composition-framework", "min_version": "0.8.0-dev.1" }
+    { "id": "action-menu-composition-framework", "min_version": "0.9.0-dev.4" }
   ],
   "resources": {
     "readme": { "kind": "file", "path": "README.md", "media_type": "text/markdown" },
     "tracks_icon": { "kind": "bitwig", "path": "icons/arranger.svg" },
     "editor_icon": { "kind": "bitwig", "path": "icons/detail_editor/track_mode.svg" },
-    "mixer_icon": { "kind": "bitwig", "path": "icons/mixer.svg" }
+    "mixer_icon": { "kind": "bitwig", "path": "icons/mixer.svg" },
+    "browser_icon": { "kind": "bitwig", "path": "icons/browser_panel.svg" },
+    "project_icon": { "kind": "bitwig", "path": "icons/song_panel.svg" },
+    "studio_icon": { "kind": "bitwig", "path": "icons/output_monitoring.svg" },
+    "mappings_icon": { "kind": "bitwig", "path": "icons/mappings_panel.svg" }
   },
   "registrations": [
     {

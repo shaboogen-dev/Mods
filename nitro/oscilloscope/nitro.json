@@ -1,0 +1,20 @@
+{
+  "nitro_version": 1,
+  "package": {
+    "id": "oscilloscope",
+    "name": "Nitro: Oscilloscope",
+    "version": "0.9.0",
+    "author": "shaboogen"
+  },
+  "built_against": "6.1.7",
+  "bitwig_versions": ["6.0", "6.0.11", "6.1", "6.1.1", "6.1.2", "6.1.3", "6.1.4", "6.1.7", "6.1.10"],
+  "generate": "src/generator/generate.py",
+  "files": [
+    {"kind": "device", "file": "Beat Oscilloscope.bwdevice"},
+    {"kind": "module", "file": "Oscilloscope+.bwmodule"}
+  ],
+  "requires": [
+    {"id": "custom-device-registrar", "min_version": "1.5.0-dev.6"},
+    {"id": "nitro-panel-items", "min_version": "0.2.0-dev.9"}
+  ]
+}

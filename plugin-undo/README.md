@@ -16,7 +16,7 @@ A lot of users have issues with Bitwig's implementation of adding undo for VST a
 
 ## How do you use it?
 
-* The setting is in **Settings > Mods > VST / CLAP Plugin Undo > Disable VST / CLAP plugin undo**.
+* The setting is in **Settings > Patchbay > VST / CLAP Plugin Undo > Disable VST / CLAP plugin undo**.
 * While it's ticked (the default when the mod is installed), changes made inside a VST / CLAP plugin will not be added to the Undo history.
 * While it's unticked, Bitwig acts as it does normally.
 
