@@ -6,7 +6,7 @@
 >
 > **Mod ID**: designer-shell
 >
-> **Prerequisites**: **Framework: Shell** 0.3.0-dev.78, **Framework: Editor Server** 0.1.0-dev.64 and **Framework: Actions and Menus** 0.6.0-dev.1, or later. Patchbay 0.37.0-dev.47 or later.
+> **Prerequisites**: **Framework: Shell** 1.0.1, **Framework: Editor Server** 0.1.0-dev.64 and **Framework: Actions and Menus** 0.6.0-dev.1, or later. Patchbay 0.37.0-dev.47 or later.
 
 ## What does this do?
 
@@ -139,6 +139,27 @@ The options are the condition parameter's names, found as for Modes: the choices
 Rules are checked in order and the first that matches wins (↑ moves a rule earlier); when none matches, the control keeps its own parameter. The control's format, values, typing and choices apply to its own parameter only. Each rule has its own for the parameter it binds, used while it is active: typing, values (typed entry) and names to type on a knob's rule (a typed name is tried first, in any case, and 1/8T, 1/8. and 1/8 all match 1/8), choices on a dropdown's. A rule takes none of the control's: without its own, the control shows the plug-in's text, uses its typing, and a dropdown lists the parameter's steps (Problems warns when a dropdown's rule binds a continuous parameter without choices). Without a label it shows the name of whichever parameter is bound.
 
 The preview draws the control with its own parameter and marks it ⇄; hover the mark for its rules. Problems lists a rule whose condition parameter has no named options; a rule whose parameters aren't in the sheet is left out (the control keeps its own), and doesn't count towards `min_resolved`.
+
+### Show or grey out by a parameter
+
+Under **Conditions** in the Inspector, an item can have:
+
+* **Visible if**: the item shows only while the conditions hold. Hidden, it leaves its place empty and nothing else moves.
+* **Enabled if**: the item can be used only while the conditions hold. Otherwise it is greyed out in Bitwig's own disabled look: its value still shows, and it can't be changed from the shell. Automation, Remote Controls and the plug-in's own window aren't affected.
+
+**+ Condition** adds one: a parameter of the plug-in, how it compares, and the value.
+
+* A switch **is On** or **is Off**.
+* A parameter with named options **is** or **is not** one of them. The names are found as for Modes.
+* A number **is**, **is not**, **is above**, **is below**, **is at least**, **is at most** or **is between**. You type it as the plug-in shows it (500 for 500 Hz) where the designer knows the parameter's range, from a value mapping in the shell or the range it reports. Otherwise the field says **(0 to 1)**: the parameter's position in its range.
+
+With more than one condition, **When** sets whether **all of these hold** or **any of these holds**.
+
+Everything under **+ Add** takes conditions, and so does a row of items. The layout's own columns and bands take none: give the conditions to what is in them. What is in a row follows the row: greyed out, it greys out everything in it. To swap one control for another, put both in the same place and give them opposite conditions.
+
+The preview shows the result. **Try**, over the canvas, puts a parameter at another value in the preview only, so you can see both states: pick the parameter, then the value. A dot marks the ones you changed. To put one back, choose the option marked **(the parameter's value)**, or press **×** beside a number. A hidden item keeps a faint dashed outline in Edit, so you can still select it; choose it in the Outline if something else is in its place.
+
+If the plug-in doesn't have a condition's parameter or option, that rule is left out, the item shows and works, and Problems says so.
 
 ### Work with files
 

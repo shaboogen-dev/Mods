@@ -35,6 +35,7 @@
     pick: selectEl("layout-pick", "The file holds several layouts", { hidden: true }),
     view: EC.labelled("View", selectEl("view-select"), "Preview the bar's modes: the layout, Bitwig's list, or Bitwig's other pages", "view-picker"),
     mode: EC.labelled("Mode", selectEl("mode-select"), "Preview the shell in each mode of the layout's mode_colors", "mode-picker"),
+    try: tryPicker(),
     chain: EC.labelled("Available", Object.assign(document.createElement("input"), { id: "chain", type: "number", min: "0", step: "1" }), "The height Bitwig's log reports per device: 'height available N units'"),
     theme: Object.assign(el("span", "muted"), { id: "theme-status" }),
   };
@@ -67,7 +68,7 @@
       { id: "b-download", text: "Download", title: "Save the shell as a file, to put in one of your shell folders", primary: true, hidden: !!EDIT_ID, on: download },
       { id: "b-save", text: "Save Shell", title: "Save the shell in your shell folders, through Bitwig (opened with Edit Shell)", primary: true, hidden: !EDIT_ID, on: saveToBitwig },
     ],
-    canvasBar: [pieces.pick, pieces.view, pieces.mode, pieces.chain, pieces.theme, { id: "b-theme-clear", text: "×", small: true, title: "Back to Bitwig's default theme", hidden: true, on: () => { S.theme = null; PT.apply(null); renderAll(); toast("Back to the default theme"); } }], // what the canvas previews
+    canvasBar: [pieces.pick, pieces.view, pieces.mode, pieces.try, pieces.chain, pieces.theme, { id: "b-theme-clear", text: "×", small: true, title: "Back to Bitwig's default theme", hidden: true, on: () => { S.theme = null; PT.apply(null); renderAll(); toast("Back to the default theme"); } }], // what the canvas previews
     palette: [
       ...Object.entries(ADD).map(([add, text]) => ({ add, text })),
       { text: "Button", title: "A page button, or a button that sets a parameter", menu: () => [
@@ -168,7 +169,7 @@
       holder: (path) => (path.length && isCanvas(path) ? path : null), // a page's entry is its canvas; a canvas row in a column is itself
       called: (path) => (!path.length ? "the shell" : nodeType(path) === "placed" ? kindOf(getAt(layout(), path)) : isPageCanvas(path) ? pageName(pageIndexOf(path)) : "the canvas"),
       movable: (path) => nodeType(path) === "placed",
-      under: (path) => nodeType(path) === "placed" && UNDER.has(kindOf(getAt(layout(), path))), // boxes and lines may sit under others
+      under: (path) => nodeType(path) === "placed" && mayShare(getAt(layout(), path)), // boxes and lines may sit under others
       named: (path) => (nodeType(path) === "placed" ? itemName(path) : null),
       seen: seenAround, // the shown page: the empty space around it in the preview, as in Bitwig
       grows: (path) => fitsColumns(layout()) && isPageCanvas(path), // fit to columns: the page is as wide as its columns
@@ -197,7 +198,7 @@
       for (const c of canvases()) {
         const k = EC.path.text(c), cells = cellsNow(c), was = before.get(k), cv = getAt(layout(), c);
         if (!cells || !was || !Array.isArray(cv.canvas)) continue;
-        const list = cv.canvas.map((it, i) => ({ node: it, rect: placedRect(c.concat("canvas", i)) })).filter((e) => isObj(e.node) && !UNDER.has(kindOf(e.node)));
+        const list = cv.canvas.map((it, i) => ({ node: it, rect: placedRect(c.concat("canvas", i)) })).filter((e) => isObj(e.node) && !mayShare(e.node));
         for (const cell of cells) {
           const id = A.sectionId(cell), old = A.cellById(was, id);
           if (!old || (cell.h >= old.h && cell.w >= old.w)) continue; // not made smaller
@@ -261,7 +262,7 @@
           const cell = EC.arrange.cellById(sec.cells, e.node.section), big = cell && EC.arrange.oversize(cell, e.rect);
           if (big) S.oversize.push({ level: "warning", path: e.path, message: `it is ${big}: make it smaller to fit` });
         }
-        const solid = list.filter((e) => !UNDER.has(kindOf(e.node))).map((e) => ({ path: e.path, x: e.rect.x, y: e.rect.y, w: e.rect.w, h: e.rect.h }));
+        const solid = list.filter((e) => !mayShare(e.node)).map((e) => ({ path: e.path, x: e.rect.x, y: e.rect.y, w: e.rect.w, h: e.rect.h }));
         for (const [p, q] of overlapping(solid))
           S.oversize.push({ level: "warning", path: q.path, also: [p.path], message: `it overlaps ${itemName(p.path)}: there is no room for both where they are (move one, or make room)` });
       }
@@ -315,6 +316,7 @@
   const ENTRY = { layout: ["#layout"], toolbar: ["#toolbar"], modes: ["#modes"], pages: ["#pages"], page: ["#page"] };
   const WIDE = new Set(["plugin", "layout", "toolbar", "modes", "pages"]); // entries whose changes are layout-wide (target.wide)
   const UNDER = new Set(["box", "line"]); // may sit under other items: fit leaves them where they are
+  const mayShare = (it) => UNDER.has(kindOf(it)) || (isObj(it) && it.visible_if !== undefined); // and one shown only at times may share its place with another
   /** An item on a canvas in words: its kind, and its label or parameter when it has one ("the knob Rate"). */
   const itemName = (path) => {
     const it = getAt(layout(), path), k = kindOf(it), v = isObj(it) && (typeof it.label === "string" && it.label ? it.label : typeof it[k] === "string" ? it[k] : "");
@@ -1068,10 +1070,12 @@
     });
   }
 
+  const CANT_MERGE = (what) => `${what} stays: it and an item in it each have conditions, and one of them holds with any of several, which can't be put together. Change one to all, or remove it`;
   function unwrapRow(path) {
     const list = getAt(layout(), path.slice(0, -1));
     const i = path[path.length - 1];
-    const kids = list[i].row || [];
+    const kids = PPB.handDown(list[i], list[i].row || []); // its Visible if and Enabled if go on to its items
+    if (!kids) return toast(CANT_MERGE("The row"));
     edit(() => {
       list.splice(i, 1, ...kids);
       return kids[0] || null;
@@ -1368,7 +1372,7 @@
     if (!L) return;
     let res;
     try {
-      res = PV.render({ layout: L, sheet: S.sheet, page: S.page, selected: key(ed.sel), selectedKeys: new Set(ed.selection.map(key)), problems: ed.levels, mode: S.modePreview, view: S.view });
+      res = PV.render({ layout: L, sheet: shownSheet(), page: S.page, selected: key(ed.sel), selectedKeys: new Set(ed.selection.map(key)), problems: ed.levels, mode: S.modePreview, view: S.view });
     } catch (e) {
       G.note("The preview can't draw this layout yet: " + e.message);
       return;
@@ -1546,10 +1550,12 @@
 
     G.place(frame);
     markAlternatives();
+    markConditions(L);
     S.measure = { body, padded, zoom };
     S.measuredColumn = guideColumn();
     drawGuides();
     renderModePicker(L);
+    renderTry(L);
     renderViewPicker(L);
     G.renderOverlay();
     const pct = Math.round(fitZoom * 100);
@@ -1923,6 +1929,86 @@
     s.value = S.view || "layout";
   }
 
+  // ---------- trying a condition's parameters (Visible if, Enabled if) ----------
+
+  /** The preview bar's Try: a parameter the conditions read, and a value for it, in the preview only. Filled by renderTry. */
+  function tryPicker() {
+    const s = EC.labelled("Try", selectEl("try-param"), "Set a parameter that Visible if or Enabled if reads, in this preview only: nothing is sent to the plug-in or saved", "try-picker");
+    const v = document.createElement("span");
+    v.id = "try-value";
+    s.append(v);
+    s.hidden = true;
+    return s;
+  }
+  /** The sheet as the preview draws it: with the values being tried. */
+  function shownSheet() {
+    const tries = S.tries;
+    if (!S.sheet || !tries || !tries.size) return S.sheet;
+    const L = layout();
+    return Object.assign({}, S.sheet, { parameters: params().map((p) => {
+      if (!tries.has(p.id)) return p;
+      const n = tries.get(p.id), q = Object.assign({}, p, { value: n }), opts = PPB.optionsOf(L, params(), "id:" + p.id), scale = PPB.conditionScale(L, params(), "id:" + p.id);
+      const near = opts.length ? opts.reduce((a, b) => (Math.abs(b.value - n) < Math.abs(a.value - n) ? b : a)) : null;
+      q.text = near ? near.name : PPB.conditionKind(L, params(), "id:" + p.id) === "bool" ? (n >= 0.5 ? "On" : "Off") : scale ? `${scale.show(n)}${scale.unit ? " " + scale.unit : ""}` : fmt(n);
+      return q;
+    }) });
+  }
+  /** The parameters the layout's conditions read, in the sheet's order. */
+  function triable(L) {
+    const read = new Set();
+    PPB.walkConditions(L, [], (o) => {
+      for (const [k] of PPB.COND_KEYS) { const rule = PPB.ruleOf(o[k]); if (rule) for (const c of rule.list) { const p = isObj(c) && textRef(c.param) ? PPB.resolveRef(c.param, params()) : null; if (p) read.add(p); } }
+    });
+    return params().filter((p) => read.has(p));
+  }
+  const textRef = (v) => typeof v === "string" && v.trim() !== "";
+  function renderTry(L) {
+    const list = triable(L), box = $("try-picker"), s = $("try-param"), v = $("try-value");
+    if (!S.tries) S.tries = new Map();
+    for (const id of [...S.tries.keys()]) if (!list.some((p) => p.id === id)) S.tries.delete(id);
+    box.hidden = !list.length;
+    if (!list.length) return;
+    const p = list.find((x) => x.id === S.tryParam) || list[0], ref = "id:" + p.id;
+    S.tryParam = p.id;
+    s.innerHTML = "";
+    for (const x of list) s.append(new Option(x.name + (S.tries.has(x.id) ? " •" : ""), x.id));
+    s.value = p.id;
+    v.innerHTML = "";
+    const set = (n) => { if (n === null) S.tries.delete(p.id); else S.tries.set(p.id, n); renderPreview(); ed.renderInspector(); };
+    const kind = PPB.conditionKind(L, params(), ref), opts = kind === "enum" ? PPB.optionsOf(L, params(), ref) : [{ name: "On", value: 1 }, { name: "Off", value: 0 }];
+    if (kind !== "number") {
+      const c = document.createElement("select"), at = S.tries.get(p.id);
+      const now = kind === "enum" ? (PPB.optionAt(p, opts) || {}).name : p.value >= 0.5 ? "On" : "Off";
+      c.append(new Option(`${now || p.text} (the parameter's value)`, ""));
+      opts.forEach((o, i) => c.append(new Option(o.name, String(i))));
+      c.value = at === undefined ? "" : String(opts.findIndex((o) => o.value === at));
+      c.addEventListener("change", () => set(c.value === "" ? null : opts[+c.value].value));
+      v.append(c);
+      return;
+    }
+    const scale = PPB.conditionScale(L, params(), ref), n = S.tries.has(p.id) ? S.tries.get(p.id) : p.value;
+    const r = document.createElement("input"), t = document.createElement("span");
+    r.type = "range"; r.min = "0"; r.max = "1"; r.step = "0.001"; r.value = String(isNum(n) ? n : 0);
+    const words = (x) => (scale ? `${scale.show(x)}${scale.unit ? " " + scale.unit : ""}` : fmt(x));
+    t.className = "muted";
+    t.textContent = S.tries.has(p.id) ? words(n) : p.text || words(n);
+    r.addEventListener("input", () => { t.textContent = words(Number(r.value)); });
+    r.addEventListener("change", () => set(Number(r.value)));
+    v.append(r, t);
+    if (S.tries.has(p.id)) v.append(smallButton("×", "Back to the parameter's own value", () => set(null)));
+  }
+  /** What a condition does to an item, on its preview node's tooltip. */
+  function markConditions(L) {
+    const words = (v) => { const r = PPB.ruleOf(v); return r ? r.list.map((c) => PPB.conditionWords(L, params(), c)).join(r.any ? " or " : " and ") : ""; };
+    PPB.walkConditions(L, [], (o, path) => {
+      const n = itemNode(path);
+      if (!n) return;
+      const state = PPB.conditionState(L, (shownSheet() || {}).parameters || [], o);
+      const said = PPB.COND_KEYS.filter(([k]) => o[k] !== undefined).map(([k, label]) => `${label} ${words(o[k])}`);
+      n.title = (n.title ? n.title + "\n" : "") + said.join("\n") + (state ? `\n${state === "hidden" ? "Hidden" : "Greyed out"} now` : "");
+    });
+  }
+
   /** With mode_colors: a selector to preview each mode (the parameter's own value by default). */
   function renderModePicker(L) {
     const box = $("mode-picker");
@@ -2124,9 +2210,10 @@
   const tri = F.tri;
   const smallButton = (text, title, fn) => { const b = document.createElement("button"); b.className = "small"; b.textContent = text; if (title) b.title = title; b.addEventListener("click", fn); return b; };
   // the item inspector, shared with Designer: Grid (inspector.js)
-  const { inspectItem, otherKeys } = window.PPBInspector({
+  const { inspectItem, otherKeys, conditionsEditor } = window.PPBInspector({
     S, ed, F, layout, params, usesPages, setVal, fText, fNum, fSelect, tri, smallButton, fontList, colourList, buttonStyleList, dropdownStyleList, optionStyleList, knobStyleList,
     inspectSpacer, inspectCanvas, alignSection, NOT_YET, KNOB_SIZE, ARROW_WIDTH,
+    conditions: () => { const sh = shownSheet(); return (sh && sh.parameters) || []; },
   });
 
   /** The plug-in: the shell file, which plug-in it is for, and its controls' defaults. */
@@ -2597,6 +2684,7 @@
     box.append(vf);
     box.append(fSelect(c, "divider", "divider", "column", tri("false"), { title: "Bitwig's separator line in the gap before this column" }));
     box.append(fText(c, "background", "background", "column", { list: colourList(), colour: true, placeholder: "none: the layout's shows" }));
+    conditionsEditor(box, c, "column");
     otherKeys(box, c, PPB.COLUMN_KEYS, "column");
   }
 
@@ -2637,7 +2725,8 @@
     box.append(fText(r, "background", "background", "item", { list: colourList(), colour: true, placeholder: "none" }));
     box.append(fSelect(r, "align", "align", "item", [[undefined, "default (the column's)"], ["left", "left"], ["center", "center"], ["right", "right"]], { title: "In a column: this row only" }));
     alignSection(box, ed.sel);
-    otherKeys(box, r, ["row", "gap", "valign", "width", "padding", "align_knobs", "background", "align"], "item"); // a row's height does nothing: listed to remove
+    conditionsEditor(box, r, "item");
+    otherKeys(box, r, ["row", "gap", "valign", "width", "padding", "align_knobs", "background", "align", "visible_if", "enabled_if"], "item"); // a row's height does nothing: listed to remove
   }
 
   /** A canvas: its size and place, and its sections (guides). (A box or line outside one is refused.) */
@@ -2651,6 +2740,7 @@
     box.append(fSelect(it, "valign", "valign", "item", [[undefined, "default (the row's)"], ["top", "top"], ["center", "center"], ["bottom", "bottom"]], { title: "In a row: this item only" }));
     alignSection(box, ed.sel);
     box.append(CV.containerFields(ed.sel, { lines: "Bitwig draws a thin line on each divider inside the canvas, in the theme's separator colour; not around it. Off: the columns and rows are guides in the designer only" }));
+    conditionsEditor(box, it, "item");
     otherKeys(box, it, ["canvas", "sections"].concat(PPB.COMMON_ITEM_KEYS), "item");
   }
 
@@ -2668,13 +2758,15 @@
       box.append(fText(it, "frame", "frame", "item", { list: colourList(), colour: true, placeholder: "none" }));
       box.append(fNum(it, "frame_width", "frame width", "item"));
       box.append(fNum(it, "radius", "radius", "item"));
-      return otherKeys(box, it, ["box", "x", "y", "width", "height", "background", "frame", "frame_width", "radius"], "item");
+      conditionsEditor(box, it, "item");
+      return otherKeys(box, it, ["box", "x", "y", "width", "height", "background", "frame", "frame_width", "radius", "visible_if", "enabled_if"], "item");
     }
     if (kind === "line") {
       box.append(h3("Line"));
       box.append(fSelect(it, "line", "direction", "item", [["horizontal", "horizontal"], ["vertical", "vertical"]]));
       box.append(fText(it, "color", "colour", "item", { list: colourList(), colour: true, placeholder: "the separator's" }));
-      return otherKeys(box, it, ["line", "x", "y", "width", "height", "color"], "item");
+      conditionsEditor(box, it, "item");
+      return otherKeys(box, it, ["line", "x", "y", "width", "height", "color", "visible_if", "enabled_if"], "item");
     }
     box.append(h3(kind));
     inspectItem(box, it, kind);
@@ -2854,14 +2946,16 @@
     const L = layout();
     if (!L) return;
     const keep = S.page, plans = [];
+    let stuck = false;
     for (const pi of usesPages() ? L.pages.map((_, i) => i) : [null]) {
       const base = pi === null ? [] : ["pages", pi], pg = getAt(L, base);
       if (!isObj(pg) || !Array.isArray(pg.columns) || !pg.columns.length || isReleased(pg)) continue;
       if (pi !== null && pi !== S.page) { S.page = pi; renderPreview(); }
       const plan = releasePlan(L, pg, base);
-      if (plan) plans.push({ pg, plan });
+      if (plan && plan.stuck) stuck = true; else if (plan) plans.push({ pg, plan });
     }
     S.page = keep;
+    if (stuck) { renderPreview(); return toast(CANT_MERGE("The layout")); }
     if (!plans.length) { renderPreview(); return toast("Nothing to release: every page is already one free canvas"); }
     edit(() => {
       for (const { pg, plan } of plans) pg.columns = [{ items: [plan.canvas] }];
@@ -2911,18 +3005,20 @@
       if (kn) knobs.push({ it: n, y: at(kn).y });
       items.push(n);
     };
+    let stuck = false; // a container's conditions that can't go on to what stands in it
+    const down = (from, list) => { const out = PPB.handDown(from, Array.isArray(list) ? list : []); if (!out) stuck = true; return out || []; };
     const walk = (list, p, fallback) => (Array.isArray(list) ? list : []).forEach((it, i) => {
       const q = p.concat(i), kind = kindOf(it);
       if (!isObj(it) || !kind || kind === "spacer") return;
       const ns = nodes(q);
       if (kind === "row") {
-        if (it.background && ns.length) { const b = at(ns[0]); boxes.push({ box: true, x: b.x, y: b.y, width: b.w, height: b.h, background: it.background }); }
-        return walk(it.row, q.concat("row"), ns.length ? at(ns[0]) : fallback);
+        if (it.background && ns.length) { const b = at(ns[0]); boxes.push(...down(it, [{ box: true, x: b.x, y: b.y, width: b.w, height: b.h, background: it.background }])); }
+        return walk(down(it, it.row), q.concat("row"), ns.length ? at(ns[0]) : fallback);
       }
       if (kind === "canvas") { // what stands on it moves onto the new one, where it stands
         const c = ns.length ? at(ns[ns.length - 1]) : fallback;
-        if (it.background && ns.length) { const b = at(ns[0]); boxes.push({ box: true, x: b.x, y: b.y, width: b.w, height: b.h, background: it.background }); }
-        for (const x of Array.isArray(it.canvas) ? it.canvas : []) {
+        if (it.background && ns.length) { const b = at(ns[0]); boxes.push(...down(it, [{ box: true, x: b.x, y: b.y, width: b.w, height: b.h, background: it.background }])); }
+        for (const x of down(it, it.canvas)) {
           if (!isObj(x)) continue;
           const n = Object.assign(copy(x), { x: c.x + (isNum(x.x) ? Math.round(x.x) : 0), y: c.y + (isNum(x.y) ? Math.round(x.y) : 0) });
           (kindOf(x) === "box" ? boxes : kindOf(x) === "line" ? lines : items).push(n);
@@ -2936,7 +3032,10 @@
       const cp = base.concat("columns", ci), ns = nodes(cp);
       const r = ns.length ? at(ns[0]) : { x: 0, y: 0, w: 0, h: 0 };
       cols.push(r);
-      const fill = c.background !== undefined && String(c.background).trim() !== "" ? String(c.background).trim() : null;
+      const own = c.background !== undefined && String(c.background).trim() !== "" ? String(c.background).trim() : null;
+      const shows = c.visible_if !== undefined || c.enabled_if !== undefined; // a section has no conditions: its background is a box that has
+      if (own && shows) boxes.push(...down(c, [{ box: true, x: r.x, y: r.y, width: Math.max(1, r.w), height: Math.max(1, r.h), background: own }]));
+      const fill = shows ? null : own;
       fills.push(fill); // with two columns or more, the new column's own background (its section, to the middle of each gap)
       if (fill && pg.columns.length < 2) boxes.push({ box: true, x: r.x, y: r.y, width: Math.max(1, r.w), height: Math.max(1, r.h), background: fill });
       const hd = row.querySelector(`.pv-colheader[data-col="${ci}"]`);
@@ -2944,9 +3043,9 @@
         const h = at(hd), t = { text: String(c.header), x: h.x, y: h.y, width: Math.max(1, h.w), height: Math.max(1, h.h) };
         if (c.header_font || L.header_font) t.font = c.header_font || L.header_font;
         if (c.header_color || L.header_color) t.color = c.header_color || L.header_color;
-        texts.push(t);
+        texts.push(...down(c, [t]));
       }
-      walk(c.items, cp.concat("items"), r);
+      walk(down(c, c.items), cp.concat("items"), r);
     });
     const divided = new Set([...row.querySelectorAll(".pv-divider[data-col]")].map((d) => +d.dataset.col)); // a column's divider: the new column's own
     // as wide as the columns; as tall as they are plus the room left in the device's height, to move things into
@@ -2960,7 +3059,7 @@
       if (sizes.every((v) => v > 0)) canvas.sections = { columns: sizes.map((v, i) => Object.assign({ size: v }, divided.has(i) ? { divider: true } : {}, fills[i] ? { background: fills[i] } : {})) };
       else fills.forEach((f, i) => { if (f) boxes.unshift({ box: true, x: cols[i].x, y: cols[i].y, width: Math.max(1, cols[i].w), height: Math.max(1, cols[i].h), background: f }); }); // no sections: boxes, as before
     }
-    return { canvas, knobs };
+    return stuck ? { stuck } : { canvas, knobs };
   }
 
   /** A spacer ({"spacer": true}, no other keys): what it takes, as the preview draws it (Panels.add: a Filler). */
@@ -3166,6 +3265,7 @@
   $("chain").addEventListener("input", (e) => { S.chain = e.target.value; renderPreview(); ed.save(); });
   $("chain").placeholder = String(PT.sizes.available);
   $("view-select").addEventListener("change", (e) => { S.view = e.target.value === "layout" ? null : e.target.value; renderPreview(); });
+  $("try-param").addEventListener("change", (e) => { S.tryParam = e.target.value; renderTry(layout()); });
   $("mode-select").addEventListener("change", (e) => { S.modePreview = e.target.value || null; renderPreview(); });
   // with boxes on: a box's size in layout units on hover
   $("preview").addEventListener("mouseover", (e) => {

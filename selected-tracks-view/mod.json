@@ -4,7 +4,7 @@
     "id": "selected-tracks-view",
     "name": "Device: Selected Tracks View",
     "area": "Device",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "shaboogen",
     "description": "Shows the device chains of the selected tracks together, one row per track, in an expanded view that docks like The Grid's. Open it from the track right-click menu or a shortcut",
     "documentation": "readme"

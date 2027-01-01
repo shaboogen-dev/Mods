@@ -1,0 +1,156 @@
+<!doctype html>
+<!--
+  Visible if and Enabled if: built in the Inspector (a switch, named options, a number in the plug-in's own unit), on items,
+  rows, columns, boxes and an item in a row; what the preview draws and what stays in place; Try, which sets a parameter in
+  the preview only; undo, duplicate; Problems for a parameter the plug-in hasn't; items sharing a place; a row unwrapped.
+  Drives the real builder in a frame (1500 wide); the builder's saved state is put back afterwards. Laid out and opened
+  as bar_align.html. Result: the page title, CONDITIONS_TEST_PASS or CONDITIONS_TEST_FAIL, and a line per check.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Conditions test</title>
+<style>body { font: 13px/1.4 system-ui, sans-serif; background: #1b1b1c; color: #ddd; } iframe { width: 1500px; height: 900px; border: 1px solid #444; }</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  "use strict";
+  const KEY = "plugin-panels-builder";
+  const out = document.getElementById("out"), lines = [];
+  let failed = 0;
+  const JS = JSON.stringify; // a field's select holds its values as JSON
+  const check = (ok, what, detail) => { if (!ok) failed++; lines.push(`${ok ? "PASS" : "FAIL"} ${what}${!ok && detail !== undefined ? ": " + detail : ""}`); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms || 250));
+  const P = (index, name, value, text, more) => Object.assign({ index, id: "PID" + index, name, value, text, steps: 0, step_names: [], min_text: "0 %", max_text: "100 %" }, more);
+  const sheet = { sheet: "plugin-panels-parameter-sheet", version: 1, plugin: { name: "Fixture", vendor: "Test", format: "VST3", id: "00", category: "Audio FX" }, parameters: [
+    P(1, "Mix", 0.25, "25 %"), P(2, "Sync", 0, "Off", { steps: 2, step_names: ["Off", "On"] }), P(3, "Mode", 0, "Low", { steps: 3, step_names: ["Low", "Band", "High"] }), P(4, "Cutoff", 0.5, "632 Hz", { min_text: "20 Hz", max_text: "20000 Hz" })] };
+  const file = { match: { vendor: "Test", name: "Fixture" }, name: "Conditions fixture", width: 300, padding: 0, title: false, columns: [{ items: [{ width: 300, height: 120, sections: { columns: [{ size: 1 }] }, canvas: [
+    { knob: "Mix", size: 34, x: 10, y: 10 }, { toggle: "Sync", x: 80, y: 10, width: 50 }, { box: true, x: 150, y: 10, width: 40, height: 20, background: "Black" }, { row: [{ text: "ONE" }, { knob: "Cutoff", size: 24 }], x: 150, y: 50 }] }] }] };
+  const flowed = { match: { vendor: "Test", name: "Fixture" }, name: "Flowed fixture", padding: 0, title: false, columns: [{ items: [{ text: "LEFT" }, { row: [{ text: "ONE" }, { text: "TWO" }] }] }, { header: "H", items: [{ text: "RIGHT" }] }] };
+
+  const kept = localStorage.getItem(KEY);
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const open = async (f) => {
+    localStorage.setItem(KEY, JSON.stringify({ file: f, fileName: "conditions.json", sheet, sheetName: "Fixture VST3.parameters.json", li: 0 }));
+    frame.src = "about:blank"; await wait(50);
+    frame.src = new URLSearchParams(location.search).get("builder") || "../builder/index.html";
+    await new Promise((r) => frame.addEventListener("load", r, { once: true }));
+    await wait(900);
+  };
+  try {
+    await open(file);
+    let W = frame.contentWindow, D = W.document;
+    const saved = () => JSON.parse(W.localStorage.getItem(KEY)).file, insp = () => D.getElementById("inspector"), text = () => insp().textContent;
+    const cv = ["columns", 0, "items", 0, "canvas"], on = (i) => saved().columns[0].items[0].canvas[i];
+    const select = async (path) => { D.querySelector(`#outline [data-path='${JSON.stringify(path)}']`).click(); await wait(); };
+    const node = (path) => D.querySelector(`.pv-body [data-path='${JSON.stringify(path)}']`), has = (path, c) => node(path).classList.contains(c);
+    const part = (label) => { const heads = [...insp().querySelectorAll(".cond-head")], h = heads.find((x) => x.textContent.startsWith(label)), all = []; for (let n = h.nextElementSibling; n && !heads.includes(n); n = n.nextElementSibling) all.push(n); return all; };
+    const inPart = (label, sel) => part(label).flatMap((n) => [n, ...n.querySelectorAll(sel)]).filter((n) => n.matches(sel));
+    const add = async (label) => { inPart(label, "button").find((b) => b.textContent === "+ Condition").click(); await wait(); };
+    const choose = async (s, v) => { s.value = v; s.dispatchEvent(new W.Event("change", { bubbles: true })); await wait(); };
+    const pick = async (b, name) => { b.click(); await wait(120); const row = [...D.querySelectorAll(".picker *")].filter((n) => !n.childElementCount && n.textContent.trim() === name).pop(); row.dispatchEvent(new W.MouseEvent("mousedown", { bubbles: true })); await wait(); };
+    const type = async (i, v) => { i.focus(); i.value = v; i.dispatchEvent(new W.Event("input", { bubbles: true })); i.dispatchEvent(new W.Event("change", { bubbles: true })); i.blur(); await wait(); };
+    const undo = async () => { D.body.dispatchEvent(new W.KeyboardEvent("keydown", { key: "z", code: "KeyZ", ctrlKey: true, bubbles: true })); await wait(); };
+    const rects = () => JS([0, 1, 2, 3].map((i) => { const b = D.querySelector(".pv-body").getBoundingClientRect(), r = node(cv.concat(i)).getBoundingClientRect(); return [r.x - b.x, r.y - b.y, r.width, r.height].map(Math.round); }));
+
+    check(D.getElementById("try-picker").hidden, "no Try without conditions");
+    const places = rects();
+    await select(cv.concat(0));
+    const before = JS(saved());
+    check(/Always shown\./.test(text()) && /Always enabled\./.test(text()), "a knob: always shown, always enabled");
+    await add("Visible if");
+    check(JS(on(0).visible_if) === JS({ all: [{ param: "Sync", on: true }] }), "+ Condition starts with the first switch, On", JS(on(0)));
+    check(/Reads Sync \(now Off\)\. False now, so it's hidden\./.test(text()) && has(cv.concat(0), "pv-hidden"), "it reads Off: hidden, and it says so", text().slice(-400));
+    check(rects() === places, "nothing moves", rects() + " / " + places);
+    check(W.getComputedStyle(node(cv.concat(0))).visibility === "hidden", "its drawing is gone");
+    await undo(); check(JS(saved()) === before && !has(cv.concat(0), "pv-hidden"), "undone in one step");
+    await add("Enabled if");
+    check(has(cv.concat(0), "pv-off") && /False now, so it's greyed out/.test(text()) && rects() === places, "Enabled if: greyed out, in its place");
+    await choose(inPart("Enabled if", "select")[0], JS("off"));
+    check(on(0).enabled_if.all[0].on === false && !has(cv.concat(0), "pv-off") && /True now/.test(text()), "is Off: true now", JS(on(0)));
+    await pick(inPart("Enabled if", "button.pick")[0], "Mode");
+    check(JS(on(0).enabled_if) === JS({ all: [{ param: "Mode", is: "Low" }] }), "a parameter with named options starts at the current one", JS(on(0)));
+    await pick(inPart("Enabled if", "button.pick")[1], "High");
+    check(on(0).enabled_if.all[0].is === "High" && has(cv.concat(0), "pv-off"), "its options are offered by name");
+    await add("Enabled if");
+    await pick(inPart("Enabled if", "button.pick")[2], "Cutoff");
+    const sels = () => inPart("Enabled if", "select");
+    check(sels()[0].options[0].text === "all of these hold" && sels()[0].options[1].text === "any of these holds", "with two: When, all or any", sels().map((s) => s.textContent).join("|"));
+    await choose(sels()[2], JS("above"));
+    const num = () => inPart("Enabled if", "input");
+    check(/Value \(Hz\)/.test(text()) && num().length === 1, "a number is entered as the plug-in shows it", JS(on(0)));
+    await type(num()[0], "500");
+    const v = on(0).enabled_if.all[1].above;
+    check(Math.abs(v - Math.log(25) / Math.log(1000)) < 1e-6 && num()[0].value === "500" && /Cutoff \(now 632 Hz\)/.test(text()), "and kept as the normalised value", v);
+    check(has(cv.concat(0), "pv-off"), "all: one is false, greyed out");
+    await choose(sels()[0], JS("any"));
+    check(on(0).enabled_if.any.length === 2 && !on(0).enabled_if.all && !has(cv.concat(0), "pv-off"), "any: one is enough");
+    check(on(0).enabled_if.any[1].above === v, "the typed number stays through the next change", JS(on(0)));
+    await choose(sels()[2], JS("between"));
+    check(JS(on(0).enabled_if.any[1].between) === JS([v, 1]) && /From \(Hz\)/.test(text()) && /To \(Hz\)/.test(text()), "between: from and to", JS(on(0)));
+    check(!saved().columns[0].items[0].canvas.slice(1).some((x) => x.enabled_if), "only the selected item has it");
+
+    // Try: the preview only
+    const wrote = JS(saved()), tp = () => D.getElementById("try-param"), tv = () => D.querySelector("#try-value select, #try-value input");
+    check(!D.getElementById("try-picker").hidden && [...tp().options].map((o) => o.text).join() === "Mode,Cutoff", "Try offers the parameters the conditions read", [...tp().options].map((o) => o.text).join());
+    await choose(tp(), "PID4"); await choose(tv(), "0.1");
+    check(has(cv.concat(0), "pv-off") && /Cutoff \(now 39\.905 Hz\)/.test(text()), "Cutoff tried low: greyed out, and the Inspector reads it", text().slice(-300));
+    await choose(tp(), "PID3"); await choose(tv(), "2");
+    check(!has(cv.concat(0), "pv-off"), "Mode tried at High: as usual");
+    check(JS(saved()) === wrote, "nothing written by trying");
+    await choose(tv(), ""); check(has(cv.concat(0), "pv-off"), "back to its own value");
+
+    await choose(tp(), "PID4"); D.querySelector("#try-value button").click(); await wait();
+    check(!D.querySelector("#try-value button") && /632 Hz/.test(D.getElementById("try-value").textContent), "× goes back to a number's own value");
+
+    // a row and what is in it; a box; a duplicate
+    await select(cv.concat(3)); await add("Enabled if"); await pick(inPart("Enabled if", "button.pick")[0], "Sync");
+    await select(cv.concat(2)); await add("Visible if"); await pick(inPart("Visible if", "button.pick")[0], "Sync");
+    check(has(cv.concat(3), "pv-off") && has(cv.concat(2), "pv-hidden") && !/Other keys/.test(text()), "a row greyed out, a box hidden");
+    const op = (n) => { let o = 1; for (; n && !n.classList.contains("pv-body"); n = n.parentElement) o *= +W.getComputedStyle(n).opacity; return Math.round(o * 100) / 100; };
+    check(op(node(cv.concat(3)).querySelector(".pv-knob") || node(cv.concat(3)).firstElementChild) === 0.55, "what is in the row is greyed with it, once");
+    check(rects() === places, "still nothing moved", rects() + " / " + places);
+    await choose(tp(), "PID2"); await choose(tv(), "0");
+    check(!has(cv.concat(3), "pv-off") && !has(cv.concat(2), "pv-hidden"), "Sync tried On: both as usual");
+    await choose(tv(), "");
+    await select(cv.concat(2)); [...insp().querySelectorAll(".node-tools button")].find((b) => b.textContent === "Duplicate").click(); await wait(500);
+    const boxes = saved().columns[0].items[0].canvas.filter((x) => x.box);
+    check(boxes.length === 2 && JS(boxes[0].visible_if) === JS(boxes[1].visible_if), "a duplicate has its conditions", JS(boxes));
+
+    // sharing a place, and a parameter the plug-in hasn't
+    const two = JSON.parse(JS(file)), list = two.columns[0].items[0].canvas;
+    list[0].visible_if = { all: [{ param: "Sync", on: true }] }; Object.assign(list[1], { x: 10, y: 10, visible_if: { all: [{ param: "Sync", on: false }] } }); list[2].enabled_if = { all: [{ param: "Gone", on: true }] };
+    await open(two); W = frame.contentWindow; D = W.document;
+    check(on(0).x === 10 && on(1).x === 10 && on(1).y === on(0).y, "two that show in turn keep one place", JS(on(1)));
+    const r = node(cv.concat(1)).getBoundingClientRect(), hit = D.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    check(!!hit.closest(`[data-path='${JS(cv.concat(1))}']`), "a click there reaches the one shown", hit.outerHTML.slice(0, 120));
+    const probs = W.PPB.validate(saved(), sheet).filter((p) => !/"section" has no effect/.test(p.message));
+    check(probs.length === 1 && probs[0].level === "warning" && /no parameter 'Gone'/.test(probs[0].message) && !has(cv.concat(2), "pv-off"), "a parameter it hasn't: a warning, and the item is as usual", JS(probs));
+    await select(cv.concat(2)); check(/Gone: the plug-in has no such parameter/.test(text()) && /Gone \(not in the plug-in\)/.test(text()), "the Inspector says so", text().slice(-300));
+
+    // flowed columns: a column's conditions, a row's go on to its items when it is unwrapped or released
+    const f = JSON.parse(JS(flowed)); f.columns[1].visible_if = { all: [{ param: "Sync", on: true }] }; f.columns[0].items[1].enabled_if = { all: [{ param: "Sync", on: true }] };
+    await open(f); W = frame.contentWindow; D = W.document;
+    check(has(["columns", 1], "pv-hidden") && has(["columns", 0, "items", 1], "pv-off"), "a column hidden, a row greyed out");
+    await select(["columns", 1]); check(/False now, so it's hidden/.test(text()) && !/Other keys/.test(text()), "a column's conditions in its Inspector");
+    await select(["columns", 0, "items", 1]); [...insp().querySelectorAll(".node-tools button")].find((b) => b.textContent === "Unwrap row").click(); await wait();
+    const items = saved().columns[0].items;
+    check(items.length === 3 && items.slice(1).every((x) => JS(x.enabled_if) === JS(f.columns[0].items[1].enabled_if)) && !items[0].enabled_if, "Unwrap row: its items take its conditions", JS(items));
+    await undo(); D.querySelector("#outline [data-path='[\"#layout\"]']").click(); await wait();
+    [...insp().querySelectorAll("button")].find((b) => b.textContent === "Release all").click(); await wait(600);
+    const rel = saved().columns[0].items[0].canvas, by = (t) => rel.find((x) => x.text === t);
+    check(["ONE", "TWO"].every((t) => by(t).enabled_if) && ["H", "RIGHT"].every((t) => by(t).visible_if) && !by("LEFT").visible_if, "Release all: rows' and columns' conditions go on to what stood in them", JS(rel));
+  } catch (e) {
+    check(false, "the test ran", e.stack || e.message);
+  }
+  if (!new URLSearchParams(location.search).has("keep")) frame.remove();
+  if (kept === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, kept);
+  document.title = failed ? "CONDITIONS_TEST_FAIL" : "CONDITIONS_TEST_PASS";
+  out.textContent = lines.join("\n") + "\n\n" + document.title;
+})();
+</script>
+</body>
+</html>

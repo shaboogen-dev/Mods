@@ -146,10 +146,10 @@ public final class AllLanesView {
                 view.Hnt(); // close
                 return;
             }
-            if (view != null) {
-                OPEN.remove(device);
-                view.iy_();
-            }
+            // Open but not showing: its panel is switched away, or another docked view covers it. Close it as
+            // Bitwig does, out of its dock first: disposed in place, it would stay in the dock and crash
+            // Bitwig when that panel shows again. Closing disposes it, which takes it out of OPEN.
+            if (view != null) view.Hnt();
             view = new LanesView(device);
             OPEN.put(device, view);
             jsd d = device.yKX(); // the device

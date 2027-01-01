@@ -1,5 +1,5 @@
 {
   "release": 21,
   "kit": true,
-  "classpath_mods": ["action-menu-composition-framework@0.6.0-dev.2", "editor-server-framework@0.1.0-dev.71", "plugin-panels-framework@0.3.0-dev.78"]
+  "classpath_mods": ["action-menu-composition-framework@0.6.0-dev.2", "editor-server-framework@0.1.0-dev.71", "plugin-panels-framework@1.0.1"]
 }

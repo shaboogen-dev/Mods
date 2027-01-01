@@ -55,10 +55,10 @@ public final class SelectedTracksView {
                 view.Hnt(); // close
                 return;
             }
-            if (view != null) {
-                OPEN.remove(window);
-                view.iy_();
-            }
+            // Open but not showing: its panel is switched away, or another docked view covers it. Close it as
+            // Bitwig does, out of its dock first: disposed in place, it would stay in the dock and crash
+            // Bitwig when that panel shows again. Closing disposes it, which takes it out of OPEN.
+            if (view != null) view.Hnt();
             List<RYd> tracks = Tracks.inProjectOrder(project, Tracks.selected(context, project));
             if (tracks.size() < 2) return; // needs two or more tracks
             open(window, project, tracks);

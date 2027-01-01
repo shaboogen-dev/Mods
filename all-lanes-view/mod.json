@@ -4,7 +4,7 @@
     "id": "all-lanes-view",
     "name": "Device: All Lanes View",
     "area": "Device",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "author": "shaboogen",
     "description": "Shows every lane of a layer, selector or split device at once, each with its full device chain, in an expanded view that docks like The Grid's",
     "documentation": "readme"

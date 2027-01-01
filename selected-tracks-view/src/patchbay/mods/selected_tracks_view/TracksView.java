@@ -117,8 +117,8 @@ final class TracksView extends dtX implements aDn {
     };
     private boolean refreshQueued;
     private boolean disposed;
-    /** The device panel's node this view hid (the preference), to show again on close; null if none. */
-    private Object hiddenPanel;
+    /** The device panel this view hid (the preference), to show again on close; null if none. */
+    private DevicePanel.Hidden hiddenPanel;
     private efi style; // built on first use (Bitwig may ask for it while the dialog is being set up)
 
     TracksView(aBW window, pHd project, List<RYd> tracks) {
